@@ -155,6 +155,19 @@ fn withdraw_only_prioritizes_payouts_then_retries_isolated_refunds() {
 }
 
 #[test]
+fn emergency_unwind_refunds_deposits_at_any_phase() {
+    for phase in [Idle, ProcessingCapital, Active, Settling] {
+        let mut v = view(phase, EmergencyUnwind);
+        v.pending_deposits = 1;
+        assert_eq!(
+            next_step(v, FRESH, POLICY),
+            Some(CapitalStep::ProcessDeposits),
+            "{phase:?}"
+        );
+    }
+}
+
+#[test]
 fn emergency_active_and_settling_are_left_alone() {
     for (phase, safety) in [
         (Idle, EmergencyUnwind),
@@ -331,29 +344,31 @@ fn account(phase: VaultPhase, safety: VaultSafety) -> super::VaultAccount {
 }
 
 #[test]
-fn closing_vault_finalizes_its_shutdown_once_the_capital_fallback_delay_passes() {
+fn closing_and_emergency_unwind_finalize_once_the_capital_fallback_delay_passes() {
     use super::{CapitalAction, next_action};
-    let mut vault = account(Idle, VaultSafety::Closing);
-    vault.closing_started_at = 1_000;
-    vault.capital_fallback_delay_secs = 600;
-    assert_eq!(next_action(&vault, FRESH, POLICY, 1_599), None);
-    assert_eq!(
-        next_action(&vault, FRESH, POLICY, 1_600),
-        Some(CapitalAction::FinalizeShutdown)
-    );
-    vault.staging.open = Some(super::VaultStagedSlot {
-        mint: Pubkey::new_unique(),
-        from_leg: crate::types::vault::VaultLeg::Main,
-        amount: 1,
-        staged_at: 1,
-    });
-    assert_eq!(next_action(&vault, FRESH, POLICY, 1_600), None);
-    vault.staging.open = None;
-    vault.pending_deposit_count = 1;
-    assert_eq!(
-        next_action(&vault, FRESH, POLICY, 1_600),
-        Some(CapitalAction::Step(CapitalStep::ProcessDeposits))
-    );
+    for safety in [VaultSafety::Closing, EmergencyUnwind] {
+        let mut vault = account(Idle, safety);
+        vault.closing_started_at = 1_000;
+        vault.capital_fallback_delay_secs = 600;
+        assert_eq!(next_action(&vault, FRESH, POLICY, 1_599), None);
+        assert_eq!(
+            next_action(&vault, FRESH, POLICY, 1_600),
+            Some(CapitalAction::FinalizeShutdown)
+        );
+        vault.staging.open = Some(super::VaultStagedSlot {
+            mint: Pubkey::new_unique(),
+            from_leg: crate::types::vault::VaultLeg::Main,
+            amount: 1,
+            staged_at: 1,
+        });
+        assert_eq!(next_action(&vault, FRESH, POLICY, 1_600), None);
+        vault.staging.open = None;
+        vault.pending_deposit_count = 1;
+        assert_eq!(
+            next_action(&vault, FRESH, POLICY, 1_600),
+            Some(CapitalAction::Step(CapitalStep::ProcessDeposits))
+        );
+    }
 }
 
 #[test]

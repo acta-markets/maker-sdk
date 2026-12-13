@@ -227,8 +227,8 @@ pub enum TradePosition {
     Confirmed {
         position_pda: Address32,
     },
-    /// An accumulator quote: one position per standing order, `filled` of the quoted quantity,
-    /// final once `closed`.
+    /// A standing-order auction quote: one position per standing order, `filled` of the quoted
+    /// quantity, final once `closed`.
     Distributed {
         positions: Vec<DistributedPosition>,
         filled: Quantity,
@@ -236,7 +236,7 @@ pub enum TradePosition {
     },
 }
 
-/// One standing order's position under an accumulator quote.
+/// One standing order's position under a standing-order auction quote.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistributedPosition {
     pub order: Address32,
@@ -482,8 +482,8 @@ pub enum OrderExecutionState {
     Confirmed {
         position_pda: Address32,
     },
-    /// An accumulator quote: the positions opened for it so far, `filled` of its quantity; once
-    /// `closed` its bid is gone and nothing more opens.
+    /// A standing-order auction quote: the positions opened for it so far, `filled` of its
+    /// quantity; once `closed` its bid is gone and nothing more opens.
     Distributed {
         positions: Vec<DistributedPosition>,
         filled: Quantity,

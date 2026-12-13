@@ -88,14 +88,15 @@ pub fn next_step(
     policy: WindowPolicy,
 ) -> Option<CapitalStep> {
     use VaultPhase::{Idle, ProcessingCapital};
-    use VaultSafety::{Closing, Frozen, Normal, WithdrawOnly};
+    use VaultSafety::{Closing, EmergencyUnwind, Frozen, Normal, WithdrawOnly};
 
     let pending = view.pending_deposits > 0 || view.pending_withdrawals > 0;
     let step = match (view.safety, view.phase) {
         (WithdrawOnly, Idle) if view.pending_withdrawals > 0 => {
             Some(CapitalStep::ProcessWithdrawals)
         }
-        (Frozen | Closing | WithdrawOnly, _) if view.pending_deposits > 0 => {
+        // A cold-forced unwind (`EmergencyUnwind`) follows the closing rules: refunds at any phase.
+        (Frozen | Closing | EmergencyUnwind | WithdrawOnly, _) if view.pending_deposits > 0 => {
             Some(CapitalStep::ProcessDeposits)
         }
         (Normal | Frozen, ProcessingCapital) => Some(if !view.equity_computed {
@@ -141,8 +142,9 @@ pub fn next_step(
     }
 }
 
-/// What the capital cycle sends next: a [`CapitalStep`], or `FinalizeShutdown` for a closing
-/// vault whose `capital_fallback_delay_secs` has passed.
+/// What the capital cycle sends next: a [`CapitalStep`], or `FinalizeShutdown` for a closing or
+/// emergency-unwinding vault whose `capital_fallback_delay_secs` has passed since
+/// `closing_started_at`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CapitalAction {
     Step(CapitalStep),
@@ -159,12 +161,13 @@ pub fn next_action(
     if let Some(step) = next_step(VaultView::from(vault), window, policy) {
         return Some(CapitalAction::Step(step));
     }
-    let fallback_due = vault.safety == VaultSafety::Closing
-        && matches!(
-            vault.phase,
-            VaultPhase::Idle | VaultPhase::ProcessingCapital
-        )
-        && vault.closing_started_at != 0
+    let fallback_due = matches!(
+        vault.safety,
+        VaultSafety::Closing | VaultSafety::EmergencyUnwind
+    ) && matches!(
+        vault.phase,
+        VaultPhase::Idle | VaultPhase::ProcessingCapital
+    ) && vault.closing_started_at != 0
         && vault.staging.open.is_none()
         && vault
             .closing_started_at

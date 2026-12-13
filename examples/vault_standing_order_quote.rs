@@ -1,11 +1,14 @@
-//! A vault bids on the accumulator: once a day, at the auction cutoff, the server pools the
-//! standing orders that sell one option side and strike into an RFQ with an
-//! [`RfqDeal::Accumulator`] deal. The vault quotes it like any sell RFQ, as holder through its
-//! delegate (`SIGN_HOLDER_QUOTES`): one premium per unit for the whole quantity. The best quote at
-//! `window_end` wins; the keeper then hands it out to the orders in `allocations`, one position
-//! each, paying the premiums from the vault's quote ATA. The quote has to stay valid until that is
-//! done, so it lives past `window_end`. Its `QuoteUpdate` reports the pieces opened so far as
-//! `distributed`, final once `closed`.
+//! A vault bids in the standing-order auctions. Once a week per asset, at the round cutoff, the
+//! server pools the standing orders that sell one option side and strike into an RFQ with an
+//! [`RfqDeal::StandingOrder`] deal (`pooled: true`). An order that becomes ready between rounds
+//! gets its own instant auction (`pooled: false`). The RFQ's `taker_owner` is the round's
+//! `StandingOrderSchedule` PDA. The vault quotes it like any sell RFQ,
+//! as holder through its delegate (`SIGN_HOLDER_QUOTES`): one premium per unit for the whole
+//! quantity. The best quote at the RFQ's `expires_at` wins; the keeper then hands it out to the orders in
+//! `allocations`, one position each, paying the premiums from the vault's quote ATA. If it fails,
+//! the server falls back to the next quote until `handout_end`, so the quote is valid until
+//! `handout_end`, not later: the program rejects a quote valid past the auction window. Its
+//! `QuoteUpdate` reports the pieces opened so far as `distributed`, final once `closed`.
 
 #[allow(dead_code)]
 mod common;
@@ -19,11 +22,9 @@ use acta_maker_sdk::{
     VaultOperatorConfig, WS_PROTOCOL_VERSION,
 };
 use std::sync::Arc;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 
 static NONCE_GEN: AtomicNonceGenerator = AtomicNonceGenerator::new();
-/// How long after `window_end` the quote stays valid for the keeper to hand it out.
-const HANDOUT: Duration = Duration::from_secs(300);
 /// The premium the vault pays per unit, `PRICE_SCALE` fixed point; negative: the maker pays.
 const BID: SignedPrice = SignedPrice(-1_000_000_000);
 
@@ -41,7 +42,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         HelloData {
             protocol_version: WS_PROTOCOL_VERSION.to_string(),
             on_disconnect: acta_maker_sdk::ws::types::OnDisconnect::CancelQuotes,
-            client_name: "vault-accumulator".to_string(),
+            client_name: "vault-standing-orders".to_string(),
             client_version: "0.1.0".to_string(),
         },
         acta_maker_sdk::Address32::from_base58(&vault_pda)?,
@@ -67,17 +68,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             match msg.message() {
                 ServerMessage::RfqBroadcast(rfq) => {
-                    let RfqDeal::Accumulator {
-                        window_end,
+                    let RfqDeal::StandingOrder {
+                        handout_end,
                         allocations,
+                        ..
                     } = &rfq.deal
                     else {
                         continue;
                     };
+                    // The quote stays valid through the fallback period, and no longer.
                     let valid_until = QuoteExpiry::from_unix_seconds(
-                        (*window_end + HANDOUT)
-                            .duration_since(UNIX_EPOCH)?
-                            .as_secs(),
+                        handout_end.duration_since(UNIX_EPOCH)?.as_secs(),
                     );
                     let binding = match client.bind_rfq(rfq).await {
                         Ok(binding) => binding,
@@ -105,7 +106,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         rfq = %rfq.rfq_id,
                         orders = allocations.len(),
                         quantity = ?rfq.quantity,
-                        "bid on the accumulator auction"
+                        "bid in the standing-order auction"
                     );
                     match client.quote_in_epoch(quote, msg.connection_epoch).await {
                         Ok(()) | Err(ManagedWsError::NotReady) => {}
@@ -127,7 +128,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         positions = positions.len(),
                         filled = ?filled,
                         closed,
-                        "accumulator pieces"
+                        "standing-order pieces"
                     );
                 }
                 ServerMessage::QuoteUpdate(update) => {

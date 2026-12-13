@@ -137,10 +137,7 @@ fn one_trade_type_picks_the_layout_and_order_id_by_position_type() {
             ChainTerms::physical(true, 100),
             VaultIx::OpenPositionForVaultWriter,
         ),
-        (
-            spread(false, 100, 120),
-            VaultIx::OpenStructureForVaultWriter,
-        ),
+        (spread(false, 100, 120), VaultIx::OpenPositionForVaultWriter),
     ] {
         let trade = VaultTradeTerms {
             terms: chain,
@@ -189,7 +186,7 @@ fn a_wallet_buys_a_spread_the_vault_writes_with_holder_byte_one() {
         .open_position_for_wallet_holder(keeper(), holder, &buy)
         .unwrap();
     let ix = &built.instruction;
-    assert_eq!((ix.data[0], ix.data.len(), ix.data[107]), (78, 108, 1));
+    assert_eq!((ix.data[0], ix.data.len(), ix.data[107]), (41, 108, 1));
     assert_eq!(
         built.order_id,
         buy.order_id(&vault.args.program_id, &vault.addresses.vault, &holder)
@@ -203,7 +200,7 @@ fn a_wallet_buys_a_spread_the_vault_writes_with_holder_byte_one() {
 }
 
 #[test]
-fn vault_spread_routes_use_spread_opcodes_layout_and_quote_leg_custody() {
+fn vault_spread_routes_use_the_single_opcodes_with_structure_layout_and_quote_leg_custody() {
     let vault = manager(7);
     let holder = manager(8);
     for put in [false, true] {
@@ -220,7 +217,7 @@ fn vault_spread_routes_use_spread_opcodes_layout_and_quote_leg_custody() {
                 taker.instruction.data.len(),
                 taker.instruction.data[107]
             ),
-            (78, 108, 0)
+            (41, 108, 0)
         );
         assert_eq!(&taker.instruction.data[65..106], terms.terms.legs_bytes());
         assert_eq!(taker.instruction.accounts.len(), 21);
@@ -236,8 +233,8 @@ fn vault_spread_routes_use_spread_opcodes_layout_and_quote_leg_custody() {
             .open_position_as_holder(keeper(), key(9), &terms)
             .unwrap();
         assert_eq!(
-            (maker.instruction.data[0], maker.instruction.accounts.len()),
-            (79, 20)
+            (maker.instruction.data[0], maker.instruction.data.len()),
+            (42, 107)
         );
         assert_eq!(
             maker.instruction.accounts[3].pubkey,
@@ -247,8 +244,13 @@ fn vault_spread_routes_use_spread_opcodes_layout_and_quote_leg_custody() {
             .open_position_with_vault_holder(keeper(), &holder, &terms)
             .unwrap();
         assert_eq!(
-            (dual.instruction.data[0], dual.instruction.accounts.len()),
-            (80, 23)
+            (
+                dual.instruction.data[0],
+                dual.instruction.data.len(),
+                dual.instruction.data[107],
+                dual.instruction.accounts.len()
+            ),
+            (61, 108, 0, 23)
         );
         assert_eq!(
             dual.instruction.accounts[6].pubkey,
@@ -570,7 +572,7 @@ fn served_vault_collar_sale_posts_the_underlying_and_appends_the_quote_ata() {
 }
 
 #[test]
-fn served_vault_spread_fills_verify_opcode_79_with_v0_alt_and_reject_tampering() {
+fn served_vault_spread_fills_verify_opcode_42_with_v0_alt_and_reject_tampering() {
     let holder_signer = BytesSigner::from_secret([22; 32]);
     let holder = signing_manager(8, &holder_signer);
     let keeper = keeper();
@@ -579,7 +581,7 @@ fn served_vault_spread_fills_verify_opcode_79_with_v0_alt_and_reject_tampering()
     let open = holder
         .open_position_as_holder(keeper, taker, &terms)
         .unwrap();
-    assert_eq!(open.instruction.data[0], 79);
+    assert_eq!(open.instruction.data[0], 42);
 
     let intent = VaultOpenIntent::Fill {
         keeper,
@@ -850,7 +852,13 @@ fn served_vault_spread_buys_use_opcodes_83_and_85_and_verify() {
     let from_maker = buyer
         .open_position_from_maker(keeper, maker_owner, &terms)
         .unwrap();
-    assert_eq!(from_maker.instruction.data[0], 83);
+    assert_eq!(
+        (
+            from_maker.instruction.data[0],
+            from_maker.instruction.data.len()
+        ),
+        (82, 107)
+    );
     assert_eq!(from_maker.instruction.accounts[1].pubkey, buyer.args.actor);
     let purchase = VaultOpenIntent::Purchase {
         keeper,
@@ -865,7 +873,13 @@ fn served_vault_spread_buys_use_opcodes_83_and_85_and_verify() {
     let from_vault = buyer
         .open_position_from_vault(keeper, &writer, &terms)
         .unwrap();
-    assert_eq!(from_vault.instruction.data[0], 85);
+    assert_eq!(
+        (
+            from_vault.instruction.data[0],
+            from_vault.instruction.data[107]
+        ),
+        (61, 1)
+    );
     assert_eq!(from_vault.instruction.accounts[1].pubkey, buyer.args.actor);
     assert_eq!(
         from_vault.instruction.accounts[2].pubkey,

@@ -8,7 +8,7 @@ transactions before signing, and run capital operations.
 
 ```toml
 [dependencies]
-acta-maker-sdk = { version = "0.15.0", features = ["ws-client"] }
+acta-maker-sdk = { version = "0.16.0", features = ["ws-client"] }
 ```
 
 Rust 1.89 or later. The default feature set is empty.
@@ -251,8 +251,9 @@ paid. The server compares quotes on that number alone; lower is better for the t
 - **Unknown is not failure.** A timeout, gap, reconnect or `Unknown` order status
   does not prove an order has no exposure. Reconcile with `GetMyQuotes` or
   `GetOrderStatus` and never reuse its order ID. `Expired` status is final: it never traded.
-  `Failed` names an `OrderFailure` kind and is final. An accumulator
-  quote reports `Distributed` pieces until `closed`.
+  `Failed` names an `OrderFailure` kind and is final. A standing-order
+  auction quote reports `Distributed` pieces until `closed`; it is valid until the deal's
+  `handout_end` at the latest.
 - **Vault grant change.** The server sends `vault_session_invalidated` and closes with 4007;
   the managed client reconnects with a fresh vault auth, and a revoked operator ends `Closed`.
 - **Program ID.** `RfqBinding::from_broadcast(rfq, decimals)` checks the market against

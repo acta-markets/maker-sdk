@@ -9,7 +9,8 @@ pub struct PositionOpenedEvent {
     pub order_id: [u8; 32],
     pub writer: [u8; 32],
     pub holder: [u8; 32],
-    /// `Position.flags`: bit 0 a vault writes, bit 1 a vault holds, bit 2 the taker bought.
+    /// `Position.flags`: bit 0 a vault writes, bit 1 a vault holds, bit 2 the taker bought,
+    /// bit 3 a standing order writes (`ORDER_WRITER`).
     pub flags: u8,
     pub taker_is_holder: bool,
     /// The holder's terms.

@@ -57,33 +57,40 @@ pub struct RfqBroadcastMessage {
     /// The packages a quote may name: a single physical option's strike ladder, otherwise
     /// `terms` alone.
     pub order_options: OrderOptions,
-    /// A taker's RFQ, or an accumulator auction for standing orders.
+    /// A taker's RFQ, or a standing-order auction.
     pub deal: RfqDeal,
     /// When the server emitted this broadcast; a discovery replay is newer than the original.
     #[serde_as(as = "UnixSeconds")]
     pub sent_at: SystemTime,
 }
 
-/// What a quote buys. An accumulator quote is signed like any other: `order_id` over the RFQ's
-/// `terms`, the whole `quantity` and `taker_owner`, the accumulator config PDA. The server then
-/// hands it out to `allocations` in order; each order gets its own position at
+/// What a quote buys. A standing-order auction quote is signed like any other: `order_id` over
+/// the RFQ's `terms`, the whole `quantity` and `taker_owner`, the round's `StandingOrderSchedule`
+/// PDA. The
+/// server then hands it out to `allocations` in order; each order gets its own position at
 /// `sha256(order_id || quantity handed out before it, u64 le)`.
 #[serde_as]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RfqDeal {
     Regular,
-    Accumulator {
-        /// The best quote at this time wins and is then handed out to `allocations`; a quote has
-        /// to stay valid past it until the last position opens.
+    /// A standing-order auction. The best quote when the RFQ expires wins and is then handed out
+    /// to `allocations`; a quote has to stay valid past it until the last position opens.
+    StandingOrder {
+        /// The asset round the auction belongs to.
+        round: u64,
+        /// The pooled auction of the round; otherwise the instant auction of one order.
+        pooled: bool,
+        /// The end of the program's auction window. The server may fall back to a quote after
+        /// the selection, so `valid_until` has to stay at or before this time.
         #[serde_as(as = "UnixSeconds")]
-        window_end: SystemTime,
-        allocations: Vec<AccumulatorAllocation>,
+        handout_end: SystemTime,
+        allocations: Vec<StandingOrderAllocation>,
     },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AccumulatorAllocation {
+pub struct StandingOrderAllocation {
     pub order: Address32,
     pub quantity: Quantity,
 }

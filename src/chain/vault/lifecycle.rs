@@ -142,6 +142,8 @@ impl VaultManager {
         Ok(self.owner_instruction(VaultIx::ApplyFeeRecipientUpdate, &data))
     }
 
+    /// `StartVaultShutdown` (67). The actor is account 0, `authority`: governance starts the
+    /// closing; cold forces the unwind.
     #[must_use]
     pub fn start_shutdown(&self) -> Instruction {
         self.owner_instruction(VaultIx::StartShutdown, &[])

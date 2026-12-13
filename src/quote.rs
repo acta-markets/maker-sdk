@@ -52,12 +52,20 @@ pub enum QuoteBuildError {
         min_valid_until: QuoteExpiry,
     },
 
-    /// `valid_until − settlement_buffer_seconds` is not after now, or after an accumulator's
-    /// `window_end`, so the quote could never be accepted.
+    /// `valid_until − settlement_buffer_seconds` is not after now, or after a standing-order
+    /// auction's `expires_at`, so the quote could never be accepted.
     #[error("valid_until {valid_until} is within the settlement buffer ending at {buffer_end}")]
     ValidUntilWithinSettlementBuffer {
         valid_until: QuoteExpiry,
         buffer_end: QuoteExpiry,
+    },
+
+    /// A standing-order auction quote is valid after the auction window's `handout_end`; the
+    /// server and the program reject it.
+    #[error("valid_until {valid_until} is after the auction's handout end {handout_end}")]
+    ValidUntilAfterHandoutEnd {
+        valid_until: QuoteExpiry,
+        handout_end: QuoteExpiry,
     },
 
     /// The premium on the RFQ's whole quantity rounds to zero quote atoms; the server refuses
@@ -77,7 +85,8 @@ pub enum QuoteBuildError {
 
 /// The venue's quote window from `GET /api/v1/venue` or the session's `Welcome`, applied at the
 /// clock when the quote is signed: `valid_until` at least `now + min_quote_validity`, and
-/// `valid_until − settlement_buffer` after now (an accumulator's `window_end`).
+/// `valid_until − settlement_buffer` after now (a standing-order auction's `expires_at`), and
+/// for that auction `valid_until` at or before its `handout_end`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct QuoteWindow {
     pub min_quote_validity: Duration,
@@ -112,8 +121,10 @@ pub struct RfqBinding {
     program_id: [u8; 32],
     market: [u8; 32],
     market_expiry: QuoteExpiry,
-    /// An accumulator's `window_end`: the server takes the quote then, not now.
-    window_end: Option<QuoteExpiry>,
+    /// A standing-order auction's `expires_at`: the server takes the quote by then, not now.
+    selected_by: Option<QuoteExpiry>,
+    /// A standing-order auction's `handout_end`: the latest `valid_until`.
+    handout_end: Option<QuoteExpiry>,
     taker: [u8; 32],
     terms: Terms,
     quantity: Quantity,
@@ -152,11 +163,17 @@ impl RfqBinding {
         let offered_terms = offered_terms(terms, &rfq.order_options)
             .ok_or(QuoteBuildError::MarketBinding("order_options"))?;
         let (market, market_expiry) = validate_market_binding(rfq, expected_program)?;
-        let window_end = match &rfq.deal {
-            RfqDeal::Regular => None,
-            RfqDeal::Accumulator { window_end, .. } => Some(
-                QuoteExpiry::from_system_time(*window_end)
-                    .ok_or(QuoteBuildError::MarketBinding("window_end"))?,
+        let (selected_by, handout_end) = match &rfq.deal {
+            RfqDeal::Regular => (None, None),
+            RfqDeal::StandingOrder { handout_end, .. } => (
+                Some(
+                    QuoteExpiry::from_system_time(rfq.expires_at)
+                        .ok_or(QuoteBuildError::MarketBinding("expires_at"))?,
+                ),
+                Some(
+                    QuoteExpiry::from_system_time(*handout_end)
+                        .ok_or(QuoteBuildError::MarketBinding("handout_end"))?,
+                ),
             ),
         };
         Ok(Self {
@@ -164,7 +181,8 @@ impl RfqBinding {
             program_id: expected_program,
             market,
             market_expiry,
-            window_end,
+            selected_by,
+            handout_end,
             taker: rfq.taker_owner.0,
             terms,
             quantity: rfq.quantity,
@@ -349,7 +367,7 @@ impl QuoteBuilder<'_> {
         };
         let min_valid_until = after(now, window.min_quote_validity);
         let buffer_end = after(
-            self.binding.window_end.map_or(now, |end| end.max(now)),
+            self.binding.selected_by.map_or(now, |end| end.max(now)),
             window.settlement_buffer,
         );
         if valid_until > self.binding.market_expiry {
@@ -362,6 +380,14 @@ impl QuoteBuilder<'_> {
             return Err(QuoteBuildError::ValidUntilTooSoon {
                 valid_until,
                 min_valid_until,
+            });
+        }
+        if let Some(handout_end) = self.binding.handout_end
+            && valid_until > handout_end
+        {
+            return Err(QuoteBuildError::ValidUntilAfterHandoutEnd {
+                valid_until,
+                handout_end,
             });
         }
         if valid_until <= buffer_end {

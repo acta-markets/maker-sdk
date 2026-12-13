@@ -143,7 +143,7 @@ pub struct ComputeBudgetBounds {
 #[derive(Debug, Clone, Copy)]
 pub enum VaultOpenIntent<'a> {
     /// The vault writes and sells to an external maker
-    /// (`OpenPositionForVaultWriter` or `OpenStructureForVaultWriter`, holder byte 0).
+    /// (`OpenPositionForVaultWriter`, op 41, holder byte 0).
     Sale {
         /// The deployment's checked `GlobalConfig.hot_authority`; it pays and signs.
         keeper: Pubkey,
@@ -153,7 +153,7 @@ pub enum VaultOpenIntent<'a> {
         terms: VaultTradeTerms,
     },
     /// The vault writes against another vault's quote
-    /// (`OpenPositionBetweenVaults` or `OpenStructureBetweenVaults`).
+    /// (`OpenPositionBetweenVaults`, op 61, side 0).
     BetweenVaults {
         /// The deployment's checked `GlobalConfig.hot_authority`; it pays and signs.
         keeper: Pubkey,
@@ -162,7 +162,7 @@ pub enum VaultOpenIntent<'a> {
         terms: VaultTradeTerms,
     },
     /// An external taker writes against the vault's quote
-    /// (`OpenPositionForVaultHolder` or `OpenStructureForVaultHolder`). Checked by the taker's
+    /// (`OpenPositionForVaultHolder`, op 42). Checked by the taker's
     /// wallet with [`verify_vault_open`], never by the vault, which signs only its quote.
     Fill {
         /// The deployment's checked `GlobalConfig.hot_authority`; it pays and signs.
@@ -172,8 +172,8 @@ pub enum VaultOpenIntent<'a> {
         terms: VaultTradeTerms,
     },
     /// A wallet buys what the vault writes; the wallet signs and pays, the vault delegate
-    /// signed the quote (`OpenPositionForVaultWriter` or `OpenStructureForVaultWriter`, holder
-    /// byte 1). Checked by the buying wallet, never by the vault.
+    /// signed the quote (`OpenPositionForVaultWriter`, op 41, holder byte 1). Checked by the
+    /// buying wallet, never by the vault.
     Buy {
         /// The deployment's checked `GlobalConfig.hot_authority`; it pays and signs.
         keeper: Pubkey,
@@ -182,7 +182,7 @@ pub enum VaultOpenIntent<'a> {
         terms: VaultTradeTerms,
     },
     /// The vault buys what a Maker writes from custody
-    /// (`OpenPositionForVaultTakerBuy` or `OpenStructureForVaultTakerBuy`).
+    /// (`OpenPositionForVaultTakerBuy`, op 82).
     Purchase {
         /// The deployment's checked `GlobalConfig.hot_authority`; it pays and signs.
         keeper: Pubkey,
@@ -192,7 +192,7 @@ pub enum VaultOpenIntent<'a> {
         terms: VaultTradeTerms,
     },
     /// The vault buys what another vault writes; the writer's delegate signed the quote
-    /// (`OpenPositionBetweenVaultsTakerBuy` or `OpenStructureBetweenVaultsTakerBuy`).
+    /// (`OpenPositionBetweenVaults`, op 61, side 1).
     PurchaseFromVault {
         /// The deployment's checked `GlobalConfig.hot_authority`; it pays and signs.
         keeper: Pubkey,

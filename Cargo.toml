@@ -1,6 +1,6 @@
 [package]
 name = "acta-maker-sdk"
-version = "0.15.0"
+version = "0.16.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT"
@@ -131,7 +131,7 @@ name = "vault_operator"
 required-features = ["vault", "http", "chain-rpc"]
 
 [[example]]
-name = "vault_accumulator_quote"
+name = "vault_standing_order_quote"
 required-features = ["vault", "http"]
 
 [[example]]

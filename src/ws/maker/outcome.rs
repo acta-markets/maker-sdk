@@ -19,7 +19,7 @@ pub enum QuoteOutcome {
     Selected,
     Rejected(QuoteRejectReason),
     Filled(Box<QuoteFill>),
-    /// An accumulator quote's pieces so far; final once `closed`.
+    /// A standing-order auction quote's pieces so far; final once `closed`.
     Distributed {
         positions: Vec<DistributedPosition>,
         filled: Quantity,

@@ -102,8 +102,9 @@ pub enum QuoteState {
     },
     Selected(QuoteSelection),
     Filled(QuoteFill),
-    /// An accumulator quote, instead of `filled`: the positions its bid opened so far and
-    /// `filled` of its quantity, sent on every change; `filled` only grows and `closed` is final.
+    /// A standing-order auction quote, instead of `filled`: the positions its bid opened so far
+    /// and `filled` of its quantity, sent on every change; `filled` only grows and `closed` is
+    /// final.
     Distributed {
         positions: Vec<crate::ws::types::DistributedPosition>,
         filled: Quantity,

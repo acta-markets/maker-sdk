@@ -175,19 +175,10 @@ impl VaultTradeTerms {
         })
     }
 
-    /// The physical instruction, or its structure twin for a cash structure or collar.
-    const fn ix(&self, physical: VaultIx, structure: VaultIx) -> VaultIx {
-        if self.terms.position_type().has_legs() {
-            structure
-        } else {
-            physical
-        }
-    }
-
     /// Instruction data after the opcode. Physical: put byte, strike, quantity, price, valid
     /// until, nonce, order id. Structure: quantity, price, valid until, nonce, order id, legs, payer.
     fn args(&self, order_id: &[u8; 32]) -> Vec<u8> {
-        let mut data = Vec::with_capacity(106);
+        let mut data = Vec::with_capacity(107);
         let position_type = self.terms.position_type();
         if !position_type.has_legs() {
             data.push(u8::from(position_type == PositionType::CashSecuredPut));
@@ -249,6 +240,8 @@ pub enum VaultSwapKind {
     Recovery {
         price_section: Vec<AccountMeta>,
     },
+    /// `ClosingConvertToMain` (68). The actor is account 0, `authority`: governance while
+    /// closing, cold in a forced unwind.
     Closing,
     /// Stages SECOND during recovery, with MAIN custody and valuation before the hops.
     /// `price_section` prices second then the staging mint, `main_price_section` main.
@@ -463,10 +456,7 @@ impl VaultManager {
         let addresses = self.position_addresses(legs, terms, &order_id);
         let maker = maker_pda_with_program_id(&self.args.program_id, &maker_owner).0;
         Ok(self.open_as_writer(
-            terms.ix(
-                VaultIx::OpenPositionForVaultWriter,
-                VaultIx::OpenStructureForVaultWriter,
-            ),
+            VaultIx::OpenPositionForVaultWriter,
             keeper,
             WriterHolder::Maker(maker),
             legs,
@@ -490,10 +480,7 @@ impl VaultManager {
         let order_id = terms.order_id(&self.args.program_id, &self.addresses.vault, &holder);
         let addresses = self.position_addresses(legs, terms, &order_id);
         Ok(self.open_as_writer(
-            terms.ix(
-                VaultIx::OpenPositionForVaultWriter,
-                VaultIx::OpenStructureForVaultWriter,
-            ),
+            VaultIx::OpenPositionForVaultWriter,
             keeper,
             WriterHolder::Wallet(holder),
             legs,
@@ -516,10 +503,7 @@ impl VaultManager {
         let order_id = terms.order_id(&self.args.program_id, &self.addresses.vault, &taker);
         let addresses = self.position_addresses(legs, terms, &order_id);
         Ok(self.open_as_holder(
-            terms.ix(
-                VaultIx::OpenPositionForVaultHolder,
-                VaultIx::OpenStructureForVaultHolder,
-            ),
+            VaultIx::OpenPositionForVaultHolder,
             keeper,
             taker,
             legs,
@@ -529,7 +513,7 @@ impl VaultManager {
         ))
     }
 
-    /// `OpenPositionBetweenVaults`: this vault writes, `holder` quoted and holds.
+    /// `OpenPositionBetweenVaults`, side 0: this vault writes, `holder` quoted and holds.
     pub fn open_position_with_vault_holder(
         &self,
         keeper: Pubkey,
@@ -547,10 +531,7 @@ impl VaultManager {
         );
         let addresses = self.position_addresses(legs, terms, &order_id);
         Ok(self.open_between_vaults(
-            terms.ix(
-                VaultIx::OpenPositionBetweenVaults,
-                VaultIx::OpenStructureBetweenVaults,
-            ),
+            BetweenVaultsSide::WriterSells,
             keeper,
             self.args.actor,
             holder,
@@ -558,7 +539,7 @@ impl VaultManager {
             legs,
             order_id,
             addresses,
-            &terms.args(&order_id),
+            terms.args(&order_id),
         ))
     }
 
@@ -577,10 +558,7 @@ impl VaultManager {
         let addresses = self.position_addresses(legs, terms, &order_id);
         let maker = maker_pda_with_program_id(&self.args.program_id, &maker_owner).0;
         Ok(self.open_from_maker(
-            terms.ix(
-                VaultIx::OpenPositionForVaultTakerBuy,
-                VaultIx::OpenStructureForVaultTakerBuy,
-            ),
+            VaultIx::OpenPositionForVaultTakerBuy,
             keeper,
             maker,
             legs,
@@ -590,7 +568,7 @@ impl VaultManager {
         ))
     }
 
-    /// `OpenPositionBetweenVaultsTakerBuy`: this vault buys what `writer` quoted.
+    /// `OpenPositionBetweenVaults`, side 1: this vault buys what `writer` quoted.
     /// The operator needs `BUY_FROM_MAKERS`; the writer's delegate signed the quote.
     pub fn open_position_from_vault(
         &self,
@@ -609,10 +587,7 @@ impl VaultManager {
         );
         let addresses = writer.position_addresses(legs, terms, &order_id);
         Ok(writer.open_between_vaults(
-            terms.ix(
-                VaultIx::OpenPositionBetweenVaultsTakerBuy,
-                VaultIx::OpenStructureBetweenVaultsTakerBuy,
-            ),
+            BetweenVaultsSide::HolderBuys,
             keeper,
             self.args.actor,
             self,
@@ -620,7 +595,7 @@ impl VaultManager {
             legs,
             order_id,
             addresses,
-            &terms.args(&order_id),
+            terms.args(&order_id),
         ))
     }
 
@@ -1101,7 +1076,7 @@ impl VaultManager {
     #[allow(clippy::too_many_arguments)]
     fn open_between_vaults(
         &self,
-        ix: VaultIx,
+        side: BetweenVaultsSide,
         keeper: Pubkey,
         actor: Pubkey,
         holder: &Self,
@@ -1109,8 +1084,9 @@ impl VaultManager {
         legs: MarketLegs,
         order_id: [u8; 32],
         addresses: VaultPositionAddresses,
-        args: &[u8],
+        mut args: Vec<u8>,
     ) -> VaultOpenPosition {
+        args.push(side as u8);
         let (w, h) = (&self.addresses, &holder.addresses);
         let mut accounts = vec![
             AccountMeta::new(keeper, true),
@@ -1141,9 +1117,19 @@ impl VaultManager {
         VaultOpenPosition {
             order_id,
             addresses,
-            instruction: self.instruction(ix, accounts, args),
+            instruction: self.instruction(VaultIx::OpenPositionBetweenVaults, accounts, &args),
         }
     }
+}
+
+/// The trailing side byte of `OpenPositionBetweenVaults`: whose delegate signs as `actor`.
+#[derive(Clone, Copy)]
+#[repr(u8)]
+enum BetweenVaultsSide {
+    /// The writer vault's delegate (`OPEN_AS_WRITER`) takes the holder vault's quote.
+    WriterSells = 0,
+    /// The holder vault's delegate (`BUY_FROM_MAKERS`) takes the writer vault's quote.
+    HolderBuys = 1,
 }
 
 /// Who holds what the vault writes: a Maker (its PDA pays from custody) or a wallet.

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.0 - 2026-12-13
+
+- Breaking (chain): the vault opens use the contract's six open instructions. A single and a structure share one opcode, and the data length tells them apart: `OpenPositionForVaultWriter` 41, `OpenPositionForVaultHolder` 42, `OpenPositionForVaultTakerBuy` 82, `OpenPositionBetweenVaults` 61. Opcodes 78, 79, 80, 83, 84 and 85 are retired. `open_position_with_vault_holder` sends 61 with side byte 0, and `open_position_from_vault` sends 61 with side byte 1 (was 84/85).
+- Breaking (wire): the deal type `accumulator` is `standing_order`: `RfqDeal::Accumulator` is `RfqDeal::StandingOrder`, `AccumulatorAllocation` is `StandingOrderAllocation`. Field names are unchanged.
+- Breaking (wire): `RfqDeal::StandingOrder` has no `window_end`. It has `round`, the asset round of the auction, and `pooled`: `true` for the pooled auction of a round, `false` for the instant auction of one order. The RFQ's `taker_owner` is the round's `StandingOrderSchedule` PDA. The server selects the best quote by the RFQ's `expires_at`, so the settlement-buffer check of a standing-order quote starts at `expires_at`.
+- Breaking: `RfqDeal::StandingOrder` has `handout_end`, the end of the program's auction window (unix seconds, always sent). A quote on it is rejected with `QuoteBuildError::ValidUntilAfterHandoutEnd` when `valid_until` is after `handout_end`.
+- The example `vault_accumulator_quote` is now `vault_standing_order_quote`; it quotes until `handout_end`. Docs say "standing-order auction".
+- `PositionOpenedEvent.flags` documents bit 3, `ORDER_WRITER`: a standing order writes.
+- Vault wind-down (contract 41ad9ac2): `next_step` and `next_action` treat `VaultSafety::EmergencyUnwind` like `Closing`. Deposits are refunded at any phase, and `FinalizeShutdown` (69) is due once `closing_started_at + capital_fallback_delay_secs` has passed. `start_shutdown` (67) and `VaultSwapKind::Closing` (68) document account 0 as `authority`: governance, or cold for a forced unwind. The SDK never built the retired opcodes 51-54.
+
 ## 0.15.0 - 2026-12-10
 
 - Breaking: wire is in legs: `terms::Terms { settlement, legs }` replaces `OptionTerms`, spreads, `side`.

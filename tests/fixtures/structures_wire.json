@@ -294,8 +294,10 @@
         ]
       },
       "deal": {
-        "type": "accumulator",
-        "window_end": 1800000300,
+        "type": "standing_order",
+        "round": 2940,
+        "pooled": true,
+        "handout_end": 1800005100,
         "allocations": [
           {
             "order": "Fz9q7wAq2Yc2jW8vK5mUe1tGJvW7r3bQ6m1nC4s5d7Ex",

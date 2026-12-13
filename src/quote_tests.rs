@@ -49,12 +49,16 @@ pub(crate) fn broadcast(terms: Terms, order_options: OrderOptions) -> RfqBroadca
     }
 }
 
-const WINDOW_END: u64 = 1_900_000_000;
+const EXPIRES_AT: u64 = 1_900_000_000;
+const HANDOUT_END: u64 = EXPIRES_AT + 3_600;
 
-fn accumulator() -> RfqBinding {
+fn standing_order() -> RfqBinding {
     let mut rfq = broadcast(covered_call(100), OrderOptions::Exact {});
-    rfq.deal = crate::ws::types::RfqDeal::Accumulator {
-        window_end: UNIX_EPOCH + Duration::from_secs(WINDOW_END),
+    rfq.expires_at = UNIX_EPOCH + Duration::from_secs(EXPIRES_AT);
+    rfq.deal = crate::ws::types::RfqDeal::StandingOrder {
+        round: 2_940,
+        pooled: true,
+        handout_end: UNIX_EPOCH + Duration::from_secs(HANDOUT_END),
         allocations: Vec::new(),
     };
     RfqBinding::from_broadcast(&rfq, ONE_ATOM).expect("valid identities")
@@ -687,10 +691,10 @@ fn a_premium_that_rounds_to_zero_atoms_is_refused_before_signing() {
     assert!(ok.is_ok(), "{ok:?}");
 }
 
-/// The server takes an accumulator's quote at `window_end`, so it has to outlive it.
+/// The server takes a standing-order auction quote by `expires_at`, so it has to outlive it.
 #[test]
-fn accumulator_quote_outlives_window_end() {
-    let bind = accumulator();
+fn standing_order_quote_outlives_expires_at() {
+    let bind = standing_order();
     let quote = |valid_until: u64| {
         quote_on(
             &bind,
@@ -700,17 +704,37 @@ fn accumulator_quote_outlives_window_end() {
         )
     };
     assert!(matches!(
-        quote(WINDOW_END).preimage_args_at(NOW, owner()),
+        quote(EXPIRES_AT).preimage_args_at(NOW, owner()),
         Err(QuoteBuildError::ValidUntilWithinSettlementBuffer { .. })
     ));
-    assert!(quote(WINDOW_END + 1).preimage_args_at(NOW, owner()).is_ok());
+    assert!(quote(EXPIRES_AT + 1).preimage_args_at(NOW, owner()).is_ok());
 }
 
-/// At `window_end` the quote must still be out of the settlement buffer.
+/// The program and the server reject a standing-order auction quote valid after `handout_end`.
+#[test]
+fn standing_order_quote_ends_by_handout_end() {
+    let quote = |bind: &RfqBinding, valid_until: u64| {
+        quote_on(
+            bind,
+            SignedPrice(-1),
+            QuoteExpiry::from_unix_seconds(valid_until),
+            Nonce::new(1),
+        )
+        .preimage_args_at(NOW, owner())
+    };
+    let bind = standing_order();
+    assert!(quote(&bind, HANDOUT_END).is_ok());
+    assert!(matches!(
+        quote(&bind, HANDOUT_END + 1),
+        Err(QuoteBuildError::ValidUntilAfterHandoutEnd { .. })
+    ));
+}
+
+/// At `expires_at` the quote must still be out of the settlement buffer.
 #[cfg(feature = "http")]
 #[test]
-fn accumulator_quote_outlives_window_end_by_the_settlement_buffer() {
-    let bind = accumulator();
+fn standing_order_quote_outlives_expires_at_by_the_settlement_buffer() {
+    let bind = standing_order();
     let quote = |valid_until: u64| {
         bind.quote(
             &venue(),
@@ -720,11 +744,11 @@ fn accumulator_quote_outlives_window_end_by_the_settlement_buffer() {
         )
     };
     assert!(matches!(
-        quote(WINDOW_END + 30).preimage_args_at(NOW, owner()),
+        quote(EXPIRES_AT + 30).preimage_args_at(NOW, owner()),
         Err(QuoteBuildError::ValidUntilWithinSettlementBuffer { .. })
     ));
     assert!(
-        quote(WINDOW_END + 31)
+        quote(EXPIRES_AT + 31)
             .preimage_args_at(NOW, owner())
             .is_ok()
     );

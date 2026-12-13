@@ -98,7 +98,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 closed,
             } => {
                 println!(
-                    "rfq {}: accumulator, {filled} filled across {} positions{}",
+                    "rfq {}: standing-order auction, {filled} filled across {} positions{}",
                     quote.rfq_id,
                     positions.len(),
                     if closed { ", final" } else { "" }

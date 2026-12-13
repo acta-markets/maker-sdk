@@ -131,7 +131,7 @@ fn acknowledged_selected_then_filled() {
 }
 
 #[test]
-fn an_accumulator_quote_is_distributed_until_its_bid_closes() {
+fn a_standing_order_quote_is_distributed_until_its_bid_closes() {
     let piece = |filled: &str, closed: bool| json!({"positions": [{"order": "GQHjFXCxFNwgSYmU87k3eu5oCXCtD89WmS3DRzFX3SP9", "position_pda": "75NqraLLofiLUpNQg2wUPG6CJpxcaGEZUwuNrnAgvcTP", "quantity": filled}], "filled": filled, "closed": closed});
     let mut t = tracker();
     feed(&mut t, "QuoteAcknowledged", json!({}));

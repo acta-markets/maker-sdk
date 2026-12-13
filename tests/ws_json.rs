@@ -1781,7 +1781,7 @@ fn quote_races_are_told_apart_from_faults() {
 }
 
 #[test]
-fn accumulator_rfq_and_distribution_parse_as_their_own_variants() {
+fn standing_order_rfq_and_distribution_parse_as_their_own_variants() {
     let order = "So11111111111111111111111111111111111111112";
     let message: ServerMessage = serde_json::from_value(json!({
         "type": "RfqBroadcast",
@@ -1800,8 +1800,10 @@ fn accumulator_rfq_and_distribution_parse_as_their_own_variants() {
             "taker_owner": "5DNHbugre3SXXogpZroA5SEsENdAd69AfNK5Z7ZCWr84",
             "order_options": { "type": "ladder", "strikes": ["2000000000"] },
             "deal": {
-                "type": "accumulator",
-                "window_end": 1710005400,
+                "type": "standing_order",
+                "round": 2940,
+                "pooled": true,
+                "handout_end": 1710005400,
                 "allocations": [{ "order": order, "quantity": "50000" }, { "order": order, "quantity": "15000" }]
             },
             "sent_at": 1_710_000_000u64
@@ -1811,9 +1813,16 @@ fn accumulator_rfq_and_distribution_parse_as_their_own_variants() {
     let ServerMessage::RfqBroadcast(rfq) = message else {
         panic!("RfqBroadcast expected");
     };
-    let RfqDeal::Accumulator { allocations, .. } = rfq.deal else {
-        panic!("accumulator deal expected");
+    let RfqDeal::StandingOrder {
+        round,
+        pooled,
+        allocations,
+        ..
+    } = rfq.deal
+    else {
+        panic!("standing-order deal expected");
     };
+    assert_eq!((round, pooled), (2_940, true));
     assert_eq!(
         allocations.iter().map(|a| a.quantity).collect::<Vec<_>>(),
         [Quantity::new(50_000), Quantity::new(15_000)]
