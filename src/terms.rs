@@ -586,7 +586,7 @@ impl Terms {
         rates: FeeRates,
     ) -> Result<Fee, TermsError> {
         let price = u128::from(price.0.unsigned_abs());
-        let bps = |amount: u128, bps: u16| amount * u128::from(bps) / 10_000;
+        let bps = |amount: u128, bps: u16| (amount * u128::from(bps)).div_ceil(10_000);
         let gross = quote_atoms(price, scale, false)?;
         let notional = match (self.settlement, self.legs()) {
             (Settlement::Cash, _) => {

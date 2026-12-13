@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.1 - 2026-12-14
+
+- `Terms::fee` rounds the premium fee and the volume fee up, as the program does since contract d90ebf1f (`acta-price` `compute_fee`). Previews can be 1 atom higher in fee and 1 atom lower in net premium than in 0.16.0.
+
 ## 0.16.0 - 2026-12-13
 
 - Breaking (chain): the vault opens use the contract's six open instructions. A single and a structure share one opcode, and the data length tells them apart: `OpenPositionForVaultWriter` 41, `OpenPositionForVaultHolder` 42, `OpenPositionForVaultTakerBuy` 82, `OpenPositionBetweenVaults` 61. Opcodes 78, 79, 80, 83, 84 and 85 are retired. `open_position_with_vault_holder` sends 61 with side byte 0, and `open_position_from_vault` sends 61 with side byte 1 (was 84/85).
