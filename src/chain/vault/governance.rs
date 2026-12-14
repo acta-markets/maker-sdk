@@ -3,7 +3,6 @@ use solana_pubkey::Pubkey;
 
 use super::manager::VaultIx;
 use super::{VaultChainError, VaultManager, pda};
-use crate::VaultDelegatePermissions;
 use crate::chain::ix::{
     ASSOCIATED_TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, derive_associated_token_address as ata,
 };
@@ -210,28 +209,18 @@ impl VaultManager {
         )
     }
 
-    /// Names the primary delegate and its rights; empty permissions disable it.
-    pub fn set_delegate(
-        &self,
-        delegate: Pubkey,
-        permissions: VaultDelegatePermissions,
-    ) -> Result<Instruction, VaultChainError> {
-        let bits = permissions.bits();
-        if delegate == Pubkey::default() || bits & !VaultDelegatePermissions::KNOWN_MASK != 0 {
-            return Err(VaultChainError::InvalidInput(
-                "delegate must be non-zero with known permission bits",
-            ));
+    /// Rotates the primary delegate; the program accepts only a new key in an Idle cycle.
+    pub fn set_delegate(&self, delegate: Pubkey) -> Result<Instruction, VaultChainError> {
+        if delegate == Pubkey::default() {
+            return Err(VaultChainError::InvalidInput("delegate must be non-zero"));
         }
-        let mut args = [0u8; 36];
-        args[..32].copy_from_slice(delegate.as_ref());
-        args[32..].copy_from_slice(&bits.to_le_bytes());
         Ok(self.instruction(
             VaultIx::SetVaultDelegate,
             vec![
                 AccountMeta::new_readonly(self.args.actor, true),
                 AccountMeta::new(self.addresses.vault, false),
             ],
-            &args,
+            delegate.as_ref(),
         ))
     }
 

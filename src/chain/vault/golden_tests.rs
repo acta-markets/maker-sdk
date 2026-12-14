@@ -15,7 +15,7 @@ use super::{
 };
 use crate::chain::ix::derive_associated_token_address as ata;
 use crate::chain::ix::{TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID};
-use crate::{VaultDelegatePermissions, VaultLeg, VaultStagingStep};
+use crate::{VaultLeg, VaultStagingStep};
 
 fn key(seed: u8) -> Pubkey {
     Pubkey::new_from_array([seed; 32])
@@ -743,12 +743,7 @@ fn governance_instructions_match_golden() {
         actual.push(ix(&m.cancel_update(kind, key(31))));
         unpriced.push(m.apply_update(kind, key(31), None).is_ok());
     }
-    for permissions in [
-        VaultDelegatePermissions::ALL,
-        VaultDelegatePermissions::default(),
-    ] {
-        actual.push(ix(&m.set_delegate(key(32), permissions).unwrap()));
-    }
+    actual.push(ix(&m.set_delegate(key(32)).unwrap()));
     assert_eq!(
         actual,
         [
@@ -767,15 +762,11 @@ fn governance_instructions_match_golden() {
             "3903/4/599a443650ae290a",
             "3805/3/3367ffe86892a0d3",
             "3905/4/1008c0966018528c",
-            "2f2020202020202020202020202020202020202020202020202020202020202020ff000000/2/c41beba4e21b4b42",
-            "2f202020202020202020202020202020202020202020202020202020202020202000000000/2/c41beba4e21b4b42",
+            "2f2020202020202020202020202020202020202020202020202020202020202020/2/c41beba4e21b4b42",
         ]
     );
     assert_eq!(unpriced, [true, false, false, true, true]);
-    assert!(
-        m.set_delegate(key(32), VaultDelegatePermissions::from_bits(1 << 8))
-            .is_err()
-    );
+    assert!(m.set_delegate(Pubkey::default()).is_err());
 }
 
 #[test]
@@ -957,10 +948,6 @@ fn vault_account_decodes_golden_fields() {
     assert_eq!(
         v.second_leg_generation,
         u64::from_le_bytes(data[512..520].try_into().unwrap())
-    );
-    assert_eq!(
-        v.delegate_permissions,
-        VaultDelegatePermissions::from_bits(u32::from_le_bytes(data[520..524].try_into().unwrap()))
     );
 
     let mut short = data.clone();

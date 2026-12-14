@@ -190,20 +190,6 @@ impl VaultOperatorClient {
         if canonical != trade.market_pda {
             return Err(TradeError::Market);
         }
-        let permitted = |holds: bool| {
-            self.permissions()
-                .is_none_or(|p| if holds { p.can_buy() } else { p.can_sell() })
-        };
-        if trade
-            .terms
-            .taker_holds()
-            .is_some_and(|holds| !permitted(holds))
-        {
-            return Err(TradeError::Rejected {
-                stage: TradeStage::Request,
-                error: VaultRequestError::SideNotPermitted,
-            });
-        }
         let mut messages = self.subscribe_messages();
         let request_id = Uuid::new_v4();
         self.gated_command(
@@ -246,10 +232,7 @@ impl VaultOperatorClient {
                 ServerMessage::QuoteReceived(quote) if taken.is_none() => {
                     if Some(quote.rfq_id) == rfq_id
                         && quote.terms == trade.terms
-                        && trade
-                            .terms
-                            .open(quote.price)
-                            .is_ok_and(|open| permitted(open.taker_is_holder))
+                        && trade.terms.open(quote.price).is_ok()
                         && tokio::time::timeout_at(deadline, desk.take(quote))
                             .await
                             .map_err(|_| TradeError::TimedOut(TradeStage::Take))?

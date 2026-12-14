@@ -3,7 +3,7 @@
 //! `permissions` as a plain integer, enum tags in `snake_case`.
 
 use acta_maker_sdk::ws::types::*;
-use acta_maker_sdk::{OrderId, VaultDelegatePermissions, VaultOperatorKind, VaultSwapMode};
+use acta_maker_sdk::{OrderId, VaultOperatorKind, VaultSwapMode};
 use uuid::Uuid;
 
 const REQUEST_ID: &str = "0f2c7b6e-3f1a-4d3e-9b1e-1c2d3e4f5a6b";
@@ -108,7 +108,6 @@ fn swap_quote_requires_slippage() {
 
 #[test]
 fn vault_auth_success_roundtrip() {
-    let permissions = VaultDelegatePermissions::from_bits(3);
     let message = ServerMessage::VaultAuthSuccess(VaultAuthSuccessData {
         vault_pda: acta_maker_sdk::Address32::from_base58(
             "GYVb4hWw8D22pkScWSZZB1QjT7jmuFkPCR1a9DCe1GjY",
@@ -119,29 +118,14 @@ fn vault_auth_success_roundtrip() {
         )
         .unwrap(),
         operator_kind: VaultOperatorKind::Delegate,
-        permissions,
     });
     let parsed = assert_server_wire(
         &message,
-        r#"{"type":"VaultAuthSuccess","data":{"vault_pda":"GYVb4hWw8D22pkScWSZZB1QjT7jmuFkPCR1a9DCe1GjY","operator":"TvHro9eZ3AMmmTr83uL1tJDubsTad4dj4rEbK1jC2Pk","operator_kind":"delegate","permissions":3}}"#,
+        r#"{"type":"VaultAuthSuccess","data":{"vault_pda":"GYVb4hWw8D22pkScWSZZB1QjT7jmuFkPCR1a9DCe1GjY","operator":"TvHro9eZ3AMmmTr83uL1tJDubsTad4dj4rEbK1jC2Pk","operator_kind":"delegate"}}"#,
     );
     let ServerMessage::VaultAuthSuccess(data) = parsed else {
         panic!("expected VaultAuthSuccess");
     };
-    assert_eq!(data.permissions, permissions);
-    assert!(
-        data.permissions
-            .contains(VaultDelegatePermissions::OPEN_AS_WRITER)
-    );
-    assert!(
-        data.permissions
-            .contains(VaultDelegatePermissions::SIGN_HOLDER_QUOTES)
-    );
-    assert!(
-        !data
-            .permissions
-            .contains(VaultDelegatePermissions::FUND_HOLDER)
-    );
     assert_eq!(data.operator_kind, VaultOperatorKind::Delegate);
     assert_eq!(message.request_id(), None);
 }

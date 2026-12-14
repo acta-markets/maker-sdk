@@ -48,8 +48,7 @@ pub use types::invite::{
     ReferralCodeFormatError, TakerStatus, is_reserved,
 };
 pub use types::vault::{
-    VaultDelegatePermissions, VaultLeg, VaultOperatorKind, VaultStagingStep, VaultSwapDirection,
-    VaultSwapMode,
+    VaultLeg, VaultOperatorKind, VaultStagingStep, VaultSwapDirection, VaultSwapMode,
 };
 pub use types::{Address32, AddressError};
 

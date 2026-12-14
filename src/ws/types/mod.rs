@@ -21,6 +21,5 @@ pub use crate::types::{
     MakerPositionCapInfo, MarketCapInfo, OrderFailure, OrderFailureKind, QuoteCancelReason,
     QuoteCapInfo, QuoteExpiryReason, QuoteFinalStatus, QuoteLiabilityCapInfo, QuoteLockedReason,
     RateLimitReason, RfqAvailableAgainReason, RfqCloseReason, RfqStateError, SwapFailure,
-    SwapFailureKind, TokenCapInfo, UserRole, VaultDelegatePermissions, VaultOperatorKind,
-    VaultSwapDirection, VaultSwapMode,
+    SwapFailureKind, TokenCapInfo, UserRole, VaultOperatorKind, VaultSwapDirection, VaultSwapMode,
 };

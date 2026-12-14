@@ -51,9 +51,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = VaultOperatorClient::spawn(config)?;
     let mut messages = client.subscribe_messages();
     client.wait_until_ready().await?;
-    if !client.can_maker() {
-        return Err("the delegate cannot sign holder quotes".into());
-    }
 
     let quoting = async {
         loop {

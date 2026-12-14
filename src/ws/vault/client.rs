@@ -6,7 +6,6 @@ use uuid::Uuid;
 
 use crate::orders::SignerLike;
 use crate::quote::{QuoteBuildError, QuoteBuilder};
-use crate::types::VaultDelegatePermissions;
 use crate::types::ids::OrderId;
 use crate::wire::WireError;
 use crate::ws::managed::{
@@ -47,9 +46,6 @@ pub enum VaultClientError {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum VaultRequestError {
-    /// The operator lacks `OPEN_AS_WRITER` to sell or `BUY_FROM_MAKERS` to buy.
-    #[error("operator may not take this side")]
-    SideNotPermitted,
     #[error(transparent)]
     Session(#[from] ManagedWsError),
     #[error(transparent)]
@@ -92,7 +88,7 @@ impl VaultRequestError {
                 },
                 _ => Some(Delivery::Unknown),
             },
-            Self::Gated | Self::SideNotPermitted => Some(Delivery::NotForwarded),
+            Self::Gated => Some(Delivery::NotForwarded),
             Self::Session(error) if error.is_definitely_unsent() => Some(Delivery::NotForwarded),
             Self::Transport(error) if error.is_definitely_unsent() => Some(Delivery::NotForwarded),
             Self::Session(_) | Self::Transport(_) | Self::UnexpectedResponse { .. } => {
@@ -146,38 +142,11 @@ impl VaultOperatorClient {
         self.inner.vault_auth()
     }
 
+    /// Ready to trade for the vault. The server accepts the vault's quotes only from its
+    /// primary delegate.
     #[must_use]
-    pub fn permissions(&self) -> Option<VaultDelegatePermissions> {
-        self.auth().map(|auth| auth.permissions)
-    }
-
-    #[must_use]
-    pub fn can_maker(&self) -> bool {
-        self.inner.is_ready()
-            && self.auth().is_some_and(|auth| {
-                matches!(
-                    auth.operator_kind,
-                    crate::types::VaultOperatorKind::Delegate
-                        | crate::types::VaultOperatorKind::Governance
-                ) && auth.permissions.can_maker()
-            })
-    }
-
-    /// Ready to quote buy RFQs, the vault writing what the wallet buys.
-    #[must_use]
-    pub fn can_write_buys(&self) -> bool {
-        self.inner.is_ready()
-            && self
-                .permissions()
-                .is_some_and(VaultDelegatePermissions::can_write_buys)
-    }
-
-    #[must_use]
-    pub fn can_taker(&self) -> bool {
-        self.inner.is_ready()
-            && self
-                .permissions()
-                .is_some_and(VaultDelegatePermissions::can_taker)
+    pub fn is_authorized(&self) -> bool {
+        self.inner.is_ready() && self.auth().is_some()
     }
 
     #[must_use]
@@ -252,16 +221,8 @@ impl VaultOperatorClient {
         self.send(ClientMessage::CancelAllQuotes(payload)).await
     }
 
-    /// Resolves on the server's receipt; `RfqCreated` still arrives as a push. A package whose
-    /// side the price decides is checked against the vault's permissions per quote instead.
+    /// Resolves on the server's receipt; `RfqCreated` still arrives as a push.
     pub async fn rfq_request(&self, payload: RfqRequestMessage) -> Result<(), VaultRequestError> {
-        if let Some(buy) = payload.terms.taker_holds()
-            && self
-                .permissions()
-                .is_some_and(|p| !if buy { p.can_buy() } else { p.can_sell() })
-        {
-            return Err(VaultRequestError::SideNotPermitted);
-        }
         self.command(ClientMessage::RfqRequest(payload)).await
     }
 

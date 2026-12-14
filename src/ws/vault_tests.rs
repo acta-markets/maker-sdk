@@ -15,9 +15,7 @@ use super::tx::ensure_ahead;
 use super::{VaultOperatorClient, VaultOperatorConfig, VaultRequestError, VaultTxError};
 use crate::orders::{BytesSigner, SignerLike};
 use crate::types::ids::OrderId;
-use crate::types::{
-    VaultDelegatePermissions, VaultOperatorKind, VaultSwapDirection, VaultSwapMode,
-};
+use crate::types::{VaultOperatorKind, VaultSwapDirection, VaultSwapMode};
 use crate::wire::decode_base58_64;
 use crate::ws::managed::{ManagedWsEvent, ManagedWsState, SendAwaitError};
 use crate::ws::types::{
@@ -116,14 +114,13 @@ async fn send_server(socket: &mut Socket, message: ServerMessage) {
 }
 
 /// Hello -> Welcome -> StartVaultAuth -> AuthRequest -> AuthChallenge -> VaultAuthSuccess.
-async fn vault_handshake(socket: &mut Socket, permissions: VaultDelegatePermissions) {
+async fn vault_handshake(socket: &mut Socket) {
     vault_handshake_response(
         socket,
         ServerMessage::VaultAuthSuccess(VaultAuthSuccessData {
             vault_pda: vault_pda(),
             operator: crate::Address32::new(operator().pubkey_bytes()),
             operator_kind: VaultOperatorKind::Delegate,
-            permissions,
         }),
     )
     .await;
@@ -315,7 +312,6 @@ async fn answer_reconcile(socket: &mut Socket, expected: &[&str]) {
     }
 }
 
-const TAKER_READS: &[&str] = &["get_my_active_rfqs", "get_positions", "get_tokens"];
 const ALL_READS: &[&str] = &[
     "get_my_active_rfqs",
     "get_positions",
@@ -339,9 +335,9 @@ async fn vault_auth_handshake_reaches_ready_with_taker_reconcile() {
     let (allow_reads, reads_allowed) = oneshot::channel();
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::OPEN_AS_WRITER).await;
+        vault_handshake(&mut socket).await;
         reads_allowed.await.unwrap();
-        answer_reconcile(&mut socket, TAKER_READS).await;
+        answer_reconcile(&mut socket, ALL_READS).await;
         drain_until_closed(socket).await;
     });
 
@@ -353,7 +349,7 @@ async fn vault_auth_handshake_reaches_ready_with_taker_reconcile() {
         .unwrap()
         .unwrap();
     assert!(client.auth().is_some());
-    assert!(!client.can_maker() && !client.can_taker());
+    assert!(!client.is_authorized());
     assert!(matches!(
         client.swap_quote(swap_request()).await,
         Err(VaultRequestError::Session(
@@ -367,13 +363,11 @@ async fn vault_auth_handshake_reaches_ready_with_taker_reconcile() {
         .expect("vault session ready");
 
     let auth = client.auth().expect("vault auth recorded");
-    assert_eq!(auth.permissions, VaultDelegatePermissions::OPEN_AS_WRITER);
     assert_eq!(
         auth.operator,
         crate::Address32::new(operator().pubkey_bytes())
     );
-    assert!(client.can_taker());
-    assert!(!client.can_maker());
+    assert!(client.is_authorized());
 
     let mut saw = Vec::new();
     while let Ok(event) = events.try_recv() {
@@ -394,86 +388,7 @@ async fn vault_auth_handshake_reaches_ready_with_taker_reconcile() {
     client.close().await.expect("close");
     assert!(client.auth().is_none());
     assert!(grants.borrow().is_none());
-    assert!(!client.can_maker() && !client.can_taker());
-    peer.await.expect("peer");
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn reconcile_adds_maker_reads_when_delegate_can_sign_quotes() {
-    let (listener, url) = bind().await;
-    let peer = tokio::spawn(async move {
-        let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::ALL).await;
-        answer_reconcile(&mut socket, ALL_READS).await;
-        drain_until_closed(socket).await;
-    });
-
-    let client = VaultOperatorClient::spawn(config(url)).expect("spawn vault client");
-    client
-        .wait_until_ready()
-        .await
-        .expect("vault session ready");
-    assert!(client.can_maker() && client.can_taker());
-
-    client.close().await.expect("close");
-    peer.await.expect("peer");
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn governance_without_quote_permission_recovers_only_taker_state() {
-    let (listener, url) = bind().await;
-    let peer = tokio::spawn(async move {
-        let mut socket = accept(&listener).await;
-        vault_handshake_response(
-            &mut socket,
-            ServerMessage::VaultAuthSuccess(VaultAuthSuccessData {
-                vault_pda: vault_pda(),
-                operator: crate::Address32::new(operator().pubkey_bytes()),
-                operator_kind: VaultOperatorKind::Governance,
-                permissions: VaultDelegatePermissions::from_bits(61),
-            }),
-        )
-        .await;
-        answer_reconcile(&mut socket, TAKER_READS).await;
-        drain_until_closed(socket).await;
-    });
-
-    let client = VaultOperatorClient::spawn(config(url)).expect("spawn vault client");
-    client
-        .wait_until_ready()
-        .await
-        .expect("governance recovery");
-    assert!(!client.can_maker());
-    assert!(client.can_taker());
-    client.close().await.expect("close");
-    peer.await.expect("peer");
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn governance_with_quote_permission_recovers_maker_state_and_can_quote() {
-    let (listener, url) = bind().await;
-    let peer = tokio::spawn(async move {
-        let mut socket = accept(&listener).await;
-        vault_handshake_response(
-            &mut socket,
-            ServerMessage::VaultAuthSuccess(VaultAuthSuccessData {
-                vault_pda: vault_pda(),
-                operator: crate::Address32::new(operator().pubkey_bytes()),
-                operator_kind: VaultOperatorKind::Governance,
-                permissions: VaultDelegatePermissions::ALL,
-            }),
-        )
-        .await;
-        answer_reconcile(&mut socket, ALL_READS).await;
-        drain_until_closed(socket).await;
-    });
-    let client = VaultOperatorClient::spawn(config(url)).expect("spawn vault client");
-    client
-        .wait_until_ready()
-        .await
-        .expect("governance maker recovery");
-    assert!(client.can_maker() && client.can_taker());
-    client.close().await.expect("close");
+    assert!(!client.is_authorized());
     peer.await.expect("peer");
 }
 
@@ -483,14 +398,14 @@ async fn reconnect_reauthenticates_with_start_vault_auth() {
     let (first_ready_observed, allow_disconnect) = oneshot::channel();
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::OPEN_AS_WRITER).await;
-        answer_reconcile(&mut socket, TAKER_READS).await;
+        vault_handshake(&mut socket).await;
+        answer_reconcile(&mut socket, ALL_READS).await;
         allow_disconnect.await.expect("first ready state observed");
         drop(socket);
 
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::OPEN_AS_WRITER).await;
-        answer_reconcile(&mut socket, TAKER_READS).await;
+        vault_handshake(&mut socket).await;
+        answer_reconcile(&mut socket, ALL_READS).await;
         drain_until_closed(socket).await;
     });
 
@@ -542,7 +457,7 @@ async fn swap_quote_is_correlated_and_times_out_without_a_reply() {
     let (unanswered_tx, unanswered_rx) = oneshot::channel();
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::ALL).await;
+        vault_handshake(&mut socket).await;
         answer_reconcile(&mut socket, ALL_READS).await;
 
         let ClientMessage::SwapQuote(_) = receive_client(&mut socket).await else {
@@ -610,7 +525,7 @@ async fn paused_swap_requests_receive_their_own_rejections_out_of_order() {
     let (listener, url) = bind().await;
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::ALL).await;
+        vault_handshake(&mut socket).await;
         answer_reconcile(&mut socket, ALL_READS).await;
         let mut ids = Vec::new();
         for _ in 0..2 {
@@ -670,7 +585,7 @@ async fn trading_commands_resolve_on_their_receipt_or_rejection() {
     let (listener, url) = bind().await;
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::ALL).await;
+        vault_handshake(&mut socket).await;
         answer_reconcile(&mut socket, ALL_READS).await;
         for spread in [false, true] {
             let ClientMessage::RfqRequest(rfq) = receive_client(&mut socket).await else {
@@ -819,8 +734,8 @@ async fn vault_projection_advanced_reaches_the_typed_subscriber() {
     let (listener, url) = bind().await;
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::OPEN_AS_WRITER).await;
-        answer_reconcile(&mut socket, TAKER_READS).await;
+        vault_handshake(&mut socket).await;
+        answer_reconcile(&mut socket, ALL_READS).await;
         send_server(
             &mut socket,
             ServerMessage::VaultProjectionAdvanced(VaultProjectionAdvancedData {
@@ -911,8 +826,8 @@ async fn vault_unsubscribe_survives_fresh_authentication() {
     let (acked, may_disconnect) = oneshot::channel();
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::OPEN_AS_WRITER).await;
-        answer_reconcile(&mut socket, TAKER_READS).await;
+        vault_handshake(&mut socket).await;
+        answer_reconcile(&mut socket, ALL_READS).await;
         let ClientMessage::Unsubscribe(request) = receive_client(&mut socket).await else {
             panic!("expected user unsubscribe");
         };
@@ -930,7 +845,7 @@ async fn vault_unsubscribe_survives_fresh_authentication() {
         may_disconnect.await.unwrap();
         drop(socket);
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::OPEN_AS_WRITER).await;
+        vault_handshake(&mut socket).await;
         let ClientMessage::Unsubscribe(request) = receive_client(&mut socket).await else {
             panic!("fresh auth must restore the user's removed feed before Ready");
         };
@@ -945,7 +860,7 @@ async fn vault_unsubscribe_survives_fresh_authentication() {
             }),
         )
         .await;
-        answer_reconcile(&mut socket, TAKER_READS).await;
+        answer_reconcile(&mut socket, ALL_READS).await;
         drain_until_closed(socket).await;
     });
     let client = VaultOperatorClient::spawn(config(url)).unwrap();
@@ -983,100 +898,12 @@ async fn vault_unsubscribe_survives_fresh_authentication() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn reconnect_clears_old_grant_then_uses_reduced_permissions() {
-    for invalidate in [false, true] {
-        let (listener, url) = bind().await;
-        let (disconnect, disconnect_allowed) = oneshot::channel();
-        let (reauth, reauth_allowed) = oneshot::channel();
-        let peer = tokio::spawn(async move {
-            let mut socket = accept(&listener).await;
-            vault_handshake(&mut socket, VaultDelegatePermissions::ALL).await;
-            answer_reconcile(&mut socket, ALL_READS).await;
-            disconnect_allowed.await.unwrap();
-            let _old_socket = if invalidate {
-                send_server(
-                    &mut socket,
-                    ServerMessage::Error(crate::ws::types::ServerError::Generic {
-                        code: crate::ws::types::WsErrorCode::VaultSessionInvalidated,
-                        message: "vault operator grant changed".into(),
-                    }),
-                )
-                .await;
-                let _ = socket
-                    .close(Some(tokio_tungstenite::tungstenite::protocol::CloseFrame {
-                        code: 4007.into(),
-                        reason: "vault_session_invalidated".into(),
-                    }))
-                    .await;
-                Some(socket)
-            } else {
-                drop(socket);
-                None
-            };
-            let mut socket = accept(&listener).await;
-            reauth_allowed.await.unwrap();
-            vault_handshake(&mut socket, VaultDelegatePermissions::OPEN_AS_WRITER).await;
-            answer_reconcile(&mut socket, TAKER_READS).await;
-            drain_until_closed(socket).await;
-        });
-        let client = VaultOperatorClient::spawn(config(url)).unwrap();
-        client.wait_until_ready().await.unwrap();
-        assert!(client.can_maker() && client.can_taker());
-        let mut grants = client.subscribe_vault_auth();
-        let mut state = client.raw().subscribe_state();
-        let mut events = client.raw().subscribe_events();
-        disconnect.send(()).unwrap();
-        let close = tokio::time::timeout(Duration::from_secs(2), async {
-            loop {
-                if let ManagedWsEvent::Disconnected { close } = events.recv().await.unwrap() {
-                    break close.and_then(|close| close.close_code());
-                }
-            }
-        })
-        .await
-        .unwrap();
-        assert_eq!(
-            close,
-            invalidate.then_some(crate::ws::types::CloseCode::VaultSessionInvalidated)
-        );
-        tokio::time::timeout(Duration::from_secs(2), grants.wait_for(Option::is_none))
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(client.auth().is_none());
-        assert!(!client.can_maker() && !client.can_taker());
-        reauth.send(()).unwrap();
-        tokio::time::timeout(
-            Duration::from_secs(2),
-            state.wait_for(|state| {
-                matches!(
-                    state,
-                    ManagedWsState::Ready {
-                        connection_epoch: 2
-                    }
-                )
-            }),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-        assert_eq!(
-            client.auth().unwrap().permissions,
-            VaultDelegatePermissions::OPEN_AS_WRITER
-        );
-        assert!(!client.can_maker() && client.can_taker());
-        client.close().await.unwrap();
-        peer.await.unwrap();
-    }
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn rejected_reauthentication_does_not_retain_the_old_grant() {
     let (listener, url) = bind().await;
     let (disconnect, disconnect_allowed) = oneshot::channel();
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::ALL).await;
+        vault_handshake(&mut socket).await;
         answer_reconcile(&mut socket, ALL_READS).await;
         disconnect_allowed.await.unwrap();
         drop(socket);
@@ -1106,8 +933,7 @@ async fn rejected_reauthentication_does_not_retain_the_old_grant() {
         reason: crate::ws::managed::ManagedWsTerminationReason::AuthenticationRejected { ref reason, .. }
     } if reason == "vault_operator_unauthorized"));
     assert!(client.auth().is_none());
-    assert!(client.permissions().is_none());
-    assert!(!client.can_maker() && !client.can_taker());
+    assert!(!client.is_authorized());
     client.close().await.unwrap();
     peer.await.unwrap();
 }
@@ -1118,7 +944,7 @@ async fn failed_initial_reads_clear_the_authenticated_grant() {
     let (fail_reads, failure_allowed) = oneshot::channel();
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::ALL).await;
+        vault_handshake(&mut socket).await;
         failure_allowed.await.unwrap();
         let ClientMessage::Subscribe(subscribe) = receive_client(&mut socket).await else {
             panic!("expected Subscribe");
@@ -1156,14 +982,14 @@ async fn failed_initial_reads_clear_the_authenticated_grant() {
         .await
         .unwrap()
         .unwrap();
-    assert!(!client.can_maker() && !client.can_taker());
+    assert!(!client.is_authorized());
     fail_reads.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(2), grants.wait_for(Option::is_none))
         .await
         .unwrap()
         .unwrap();
     assert!(client.auth().is_none());
-    assert!(!client.can_maker() && !client.can_taker());
+    assert!(!client.is_authorized());
     client.close().await.unwrap();
     peer.await.unwrap();
 }

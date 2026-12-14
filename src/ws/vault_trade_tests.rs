@@ -357,7 +357,7 @@ async fn sell_rfq_takes_a_quote_signs_the_served_sale_and_reports_delivery() {
     let peer_case = case.clone();
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::ALL).await;
+        vault_handshake(&mut socket).await;
         answer_reconcile(&mut socket, ALL_READS).await;
         let mut submitted = Vec::new();
         for ending in [
@@ -456,7 +456,7 @@ async fn trade_rfq_ends_with_the_servers_reason_when_the_accepted_order_falls_th
     let peer_case = case.clone();
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::ALL).await;
+        vault_handshake(&mut socket).await;
         answer_reconcile(&mut socket, ALL_READS).await;
         for ending in [Ending::Failed, Ending::Released, Ending::Closed] {
             serve_sale(&mut socket, &peer_case, ending).await;
@@ -511,7 +511,7 @@ async fn sell_rfq_checks_the_market_honours_the_gate_and_ends_unfilled() {
     let (listener, url) = bind().await;
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::ALL).await;
+        vault_handshake(&mut socket).await;
         answer_reconcile(&mut socket, ALL_READS).await;
         let ClientMessage::RfqRequest(rfq) = receive_client(&mut socket).await else {
             panic!("expected RfqRequest");
@@ -572,7 +572,7 @@ async fn swap_submit_is_bound_to_its_epoch_and_gate() {
     let (listener, url) = bind().await;
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::ALL).await;
+        vault_handshake(&mut socket).await;
         answer_reconcile(&mut socket, ALL_READS).await;
         let ClientMessage::SwapSubmit(submit) = receive_client(&mut socket).await else {
             panic!("expected SwapSubmit");
@@ -687,7 +687,7 @@ async fn a_stalled_desk_times_out_before_anything_is_signed() {
     let peer_case = case.clone();
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::ALL).await;
+        vault_handshake(&mut socket).await;
         answer_reconcile(&mut socket, ALL_READS).await;
         let ClientMessage::RfqRequest(rfq) = receive_client(&mut socket).await else {
             panic!("expected RfqRequest");
@@ -895,7 +895,7 @@ async fn sell_rfq_sells_call_and_put_spreads_and_refuses_a_tampered_one() {
     let peer_served = served.clone();
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::ALL).await;
+        vault_handshake(&mut socket).await;
         answer_reconcile(&mut socket, ALL_READS).await;
         let mut submitted = Vec::new();
         for (quote, tx_base64, honest) in peer_served {
@@ -1032,7 +1032,7 @@ async fn trade_rfq_buys_from_a_maker_and_signs_the_served_purchase() {
     let peer_case = case.clone();
     let peer = tokio::spawn(async move {
         let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::ALL).await;
+        vault_handshake(&mut socket).await;
         answer_reconcile(&mut socket, ALL_READS).await;
         let submitted = serve_sale(&mut socket, &peer_case, Ending::Accepted).await;
         drain_until_closed(socket).await;
@@ -1065,42 +1065,4 @@ async fn trade_rfq_buys_from_a_maker_and_signs_the_served_purchase() {
         desk.events,
         ["take", "take", "accepting", "vault", "signed"]
     );
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn trade_rfq_refuses_a_side_the_operator_may_not_take() {
-    let case = purchase_case();
-    let (listener, url) = bind().await;
-    let peer = tokio::spawn(async move {
-        let mut socket = accept(&listener).await;
-        vault_handshake(&mut socket, VaultDelegatePermissions::OPEN_AS_WRITER).await;
-        answer_reconcile(&mut socket, TAKER_READS).await;
-        drain_until_closed(socket).await;
-    });
-
-    let client = spawn_writer(url);
-    let epoch = client.wait_until_ready().await.expect("ready");
-    let mut desk = Desk {
-        vault: manager(&case, "holder"),
-        min_price: 0,
-        events: Vec::new(),
-        stall: None,
-    };
-    let purchase = VaultTrade {
-        terms: option(&case, 1),
-        ..sale(&case, Duration::from_secs(1))
-    };
-    let outcome = client
-        .trade_rfq(&chain(&case), &purchase, epoch, &Ungated, &mut desk)
-        .await;
-    assert!(matches!(
-        outcome,
-        Err(TradeError::Rejected {
-            stage: TradeStage::Request,
-            error: VaultRequestError::SideNotPermitted,
-        })
-    ));
-    assert!(desk.events.is_empty());
-    client.close().await.expect("close");
-    peer.await.expect("peer");
 }

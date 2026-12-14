@@ -88,9 +88,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let auth = client.auth().ok_or("no vault auth after ready")?;
     tracing::info!(
         operator_kind = ?auth.operator_kind,
-        can_maker = client.can_maker(),
-        can_write_buys = client.can_write_buys(),
-        can_taker = client.can_taker(),
         "vault session ready"
     );
 
@@ -109,14 +106,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ServerMessage::RfqBroadcast(rfq) if rfq.terms.physical_single().is_some() => {
                     // The taker buys and pays, or writes and is paid.
                     let price = if rfq.terms.taker_holds() == Some(true) {
-                        if !client.can_write_buys() {
-                            continue;
-                        }
                         SignedPrice(2_000_000_000)
                     } else {
-                        if !client.can_maker() {
-                            continue;
-                        }
                         SignedPrice(-1_000_000_000)
                     };
                     let valid_until = QuoteExpiry::after(lifetime)

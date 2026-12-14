@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0 - 2026-12-15
+
+- Breaking: the vault delegate has no permission bits (contract 80fff04c). Governance or the primary delegate can do every vault operation; only the primary delegate signs quotes. `VaultDelegatePermissions` is removed, and `VaultAuthSuccessData` and `VaultAccount` have no `permissions` / `delegate_permissions`.
+- Breaking: `VaultOperatorClient::permissions`, `can_maker`, `can_taker` and `can_write_buys` are replaced by `is_authorized` (the session is ready and authenticated). `VaultRequestError::SideNotPermitted` is removed. A vault session always reads the maker streams.
+- Breaking (chain): `set_delegate(delegate)` sends 32 bytes of args (`SetVaultDelegate` 47) and rejects the default key. The program accepts it from governance only, in an Idle cycle.
+
 ## 0.16.1 - 2026-12-14
 
 - `Terms::fee` rounds the premium fee and the volume fee up, as the program does since contract d90ebf1f (`acta-price` `compute_fee`). Previews can be 1 atom higher in fee and 1 atom lower in net premium than in 0.16.0.

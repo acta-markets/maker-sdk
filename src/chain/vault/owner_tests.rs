@@ -3,7 +3,7 @@ use crate::chain::ix::{TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID};
 use crate::chain::{
     MarketInfo, PositionInfo, PositionStatus, build_settle_position_ix, settle_position_sequence,
 };
-use crate::{Decimals, OrderId, Quantity, VaultDelegatePermissions};
+use crate::{Decimals, OrderId, Quantity};
 use serde_json::{Value, json};
 use solana_instruction::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
@@ -85,11 +85,7 @@ fn ts_owner_maker_golden() {
         for (i, ix) in m.close_vault_sequence().into_iter().enumerate() {
             check(&format!("close_sequence/{i}"), ix);
         }
-        check(
-            "set_delegate",
-            m.set_delegate(key(3), VaultDelegatePermissions::from_bits(3))
-                .unwrap(),
-        );
+        check("set_delegate", m.set_delegate(key(3)).unwrap());
         for (name, update) in [
             ("capLimit", VaultGovernanceUpdate::CapLimit(123)),
             (

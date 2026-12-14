@@ -1,7 +1,7 @@
 use crate::Address32;
 use crate::types::ids::OrderId;
 use crate::types::unix_time::UnixSeconds;
-use crate::types::{VaultDelegatePermissions, VaultOperatorKind, VaultStagingStep, VaultSwapMode};
+use crate::types::{VaultOperatorKind, VaultStagingStep, VaultSwapMode};
 use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
 use std::time::SystemTime;
@@ -12,7 +12,6 @@ pub struct VaultAuthSuccessData {
     pub vault_pda: Address32,
     pub operator: Address32,
     pub operator_kind: VaultOperatorKind,
-    pub permissions: VaultDelegatePermissions,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

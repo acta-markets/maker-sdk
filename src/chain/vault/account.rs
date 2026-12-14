@@ -3,7 +3,7 @@ use strum::EnumString;
 
 use super::VaultChainError;
 use crate::chain::ix::{TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID};
-use crate::types::{VaultDelegatePermissions, VaultLeg};
+use crate::types::VaultLeg;
 
 /// Capital-cycle phase; parses the backend listing's snake_case `phase`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, EnumString)]
@@ -87,8 +87,6 @@ pub struct VaultAccount {
     pub staging: VaultStagingState,
     /// Second-leg rolls applied; 0 is the mint set at create.
     pub second_leg_generation: u64,
-    /// What `primary_delegate` may do; empty when it may do nothing.
-    pub delegate_permissions: VaultDelegatePermissions,
 }
 
 /// The vault's two-transaction swap slot.
@@ -188,7 +186,6 @@ impl VaultAccount {
                 open,
             },
             second_leg_generation: u64_at(data, 512),
-            delegate_permissions: VaultDelegatePermissions::from_bits(u32_at(data, 520)),
         })
     }
 }

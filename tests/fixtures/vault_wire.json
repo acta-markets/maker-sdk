@@ -3,7 +3,6 @@
     "data": {
       "operator": "YMN9Qj5jPNp7j14VPcML1B6xGgcPWVZUGLFU3Mnyfaf",
       "operator_kind": "delegate",
-      "permissions": 1,
       "vault_pda": "US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx"
     },
     "type": "VaultAuthSuccess"

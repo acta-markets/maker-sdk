@@ -140,11 +140,7 @@ pub(super) async fn establish(
                     min_expiry_ts: None,
                 }),
             ];
-            if auth
-                .vault
-                .as_ref()
-                .is_some_and(|vault| vault.permissions.can_maker())
-            {
+            if auth.vault.is_some() {
                 reads.push(mm_summary_read());
                 reads.extend(quote_reads());
             }

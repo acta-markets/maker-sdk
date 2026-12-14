@@ -282,7 +282,6 @@ impl VaultManager {
             boundary_shares: 0,
             staging,
             second_leg_generation: args.second_leg_generation,
-            delegate_permissions: crate::VaultDelegatePermissions::ALL,
         }
     }
 
