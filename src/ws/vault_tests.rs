@@ -1162,6 +1162,7 @@ async fn checked_signing_verifies_served_intent_before_signing() {
             shards: &[0, 1],
         },
         min_output_floor: 1990,
+        min_staged_output: 0,
         account: vault.test_account(VaultStagingState::default()),
     };
     assert!(matches!(

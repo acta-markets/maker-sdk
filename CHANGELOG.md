@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0 - 2026-12-21
+
+- Breaking: `VaultSwapIntent` takes `min_staged_output`, the least staging-mint output a stage may fill. `verify_vault_swap` checks a stage against it, and refuses a stage when it is 0; before, a stage skipped the floor. `curator::backend_swap` passes 0, so a backend quote that stages is refused.
+
 ## 0.17.0 - 2026-12-15
 
 - Breaking: the vault delegate has no permission bits (contract 80fff04c). Governance or the primary delegate can do every vault operation; only the primary delegate signs quotes. `VaultDelegatePermissions` is removed, and `VaultAuthSuccessData` and `VaultAccount` have no `permissions` / `delegate_permissions`.

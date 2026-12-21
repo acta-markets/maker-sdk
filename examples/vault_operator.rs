@@ -224,6 +224,7 @@ async fn rebalance(
             quote: &quote,
             price_routes,
             min_output_floor,
+            min_staged_output: 0,
             account: *account,
         },
         lookup_tables,

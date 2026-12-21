@@ -186,6 +186,7 @@ fn swap_intent<'a>(
             shards,
         },
         min_output_floor,
+        min_staged_output: min_output_floor,
         account: vault.test_account(VaultStagingState::default()),
     }
 }
@@ -772,27 +773,32 @@ fn staging_swaps_bind_step_leg_and_staging_route() {
             Err(VaultIntentError::PriceSection("staging"))
         );
 
-        // Stage fills the staging mint (leg floor moot); unstage spends into the floored leg.
+        // A stage is floored by the staging-mint floor; zero refuses stages.
         let mut other_amount = request.clone();
         other_amount.amount = "1".into();
         let floored = verify_swap_with_floor(case, &request, &quote, &tables, u64::MAX);
+        assert_eq!(
+            floored,
+            Err(VaultIntentError::Terms(
+                "minimum output is below the operator's floor"
+            ))
+        );
+        let unfloored = verify_swap_with_floor(case, &request, &quote, &tables, 0);
         match step {
             VaultStagingStep::Stage => {
                 assert_eq!(
                     verify_swap(case, &other_amount, &quote, &tables),
                     Err(VaultIntentError::Terms("quoted input differs from request"))
                 );
-                floored.unwrap();
+                assert_eq!(
+                    unfloored,
+                    Err(VaultIntentError::Terms("the operator refuses staged swaps"))
+                );
             }
             _ => {
                 assert_ne!(quote.in_amount, request.amount);
                 verify_swap(case, &other_amount, &quote, &tables).unwrap();
-                assert_eq!(
-                    floored,
-                    Err(VaultIntentError::Terms(
-                        "minimum output is below the operator's floor"
-                    ))
-                );
+                unfloored.unwrap();
             }
         }
     }
@@ -1488,7 +1494,7 @@ fn recovery_stage_pins_main_valuation_and_hop_program() {
             verify_vault_swap(
                 &VaultSwapIntent {
                     account: vault.test_account(fixture_slot(&case)),
-                    ..swap_intent(&vault, &request, &quote, &routes, &staging, &shards, 0)
+                    ..swap_intent(&vault, &request, &quote, &routes, &staging, &shards, 1)
                 },
                 &tables,
                 BOUNDS,

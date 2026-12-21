@@ -631,6 +631,7 @@ pub async fn backend_swap(
         quote: &quote,
         price_routes: routes,
         min_output_floor: minimum,
+        min_staged_output: 0,
         account: state,
     };
     let submit = client.verify_and_sign_swap(&intent, &tables, bounds)?;

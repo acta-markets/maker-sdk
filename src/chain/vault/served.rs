@@ -234,6 +234,8 @@ pub struct VaultSwapIntent<'a> {
     pub quote: &'a SwapQuote,
     pub price_routes: PairPriceRoutes<'a>,
     pub min_output_floor: u64,
+    /// Least staging-mint output a stage may fill; 0 refuses stages.
+    pub min_staged_output: u64,
     /// The vault before the request; checked against its second leg and staging slot.
     pub account: VaultAccount,
 }
@@ -394,6 +396,7 @@ pub fn verify_vault_swap(
         request,
         quote,
         min_output_floor,
+        min_staged_output,
         ..
     } = *intent;
     vault.ensure_current(&intent.account)?;
@@ -457,8 +460,15 @@ pub fn verify_vault_swap(
             "minimum output exceeds the requested slippage",
         ));
     }
-    // A stage fills the staging mint, not the output leg the floor is in.
-    if quote.staging.step() != Some(VaultStagingStep::Stage) && minimum_out < min_output_floor {
+    let floor = if quote.staging.step() == Some(VaultStagingStep::Stage) {
+        if min_staged_output == 0 {
+            return Err(VaultIntentError::Terms("the operator refuses staged swaps"));
+        }
+        min_staged_output
+    } else {
+        min_output_floor
+    };
+    if minimum_out < floor {
         return Err(VaultIntentError::Terms(
             "minimum output is below the operator's floor",
         ));
