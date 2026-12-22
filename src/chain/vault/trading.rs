@@ -438,7 +438,10 @@ impl VaultManager {
             ]);
             accounts.extend(vault_sides.map(|(_, owner)| AccountMeta::new(owner, false)));
         }
-        accounts.extend([AccountMeta::new_readonly(vault, false)]);
+        accounts.extend([
+            AccountMeta::new_readonly(vault, false),
+            AccountMeta::new_readonly(self.addresses.global_config, false),
+        ]);
         Ok(self.instruction(VaultIx::VaultLiquidatePosition, accounts, &[]))
     }
 

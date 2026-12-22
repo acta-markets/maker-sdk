@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.1 - 2026-12-22
+
+- `build_settle_position_ix` and `settle_position_sequence` settle a position a standing order wrote (position flag bit 3); before, they returned `InvalidAccountData`.
+- `Terms::fee` computes a single option's premium fee on the whole premium, as the program does, not per unit. The fee can differ by an atom from 0.18.0.
+- `liquidate_position` appends the GlobalConfig PDA as the last account; the program refuses a vault liquidation while the protocol is paused.
+
 ## 0.18.0 - 2026-12-21
 
 - Breaking: `VaultSwapIntent` takes `min_staged_output`, the least staging-mint output a stage may fill. `verify_vault_swap` checks a stage against it, and refuses a stage when it is 0; before, a stage skipped the floor. `curator::backend_swap` passes 0, so a backend quote that stages is refused.

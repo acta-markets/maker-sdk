@@ -29,7 +29,7 @@ pub fn build_settle_position_ix(
             market,
         );
     }
-    if position.flags & !7 != 0 || position.flags2 != 0 || position.flags3 != 0 {
+    if position.flags & !15 != 0 || position.flags2 != 0 || position.flags3 != 0 {
         return Err(ChainError::InvalidAccountData);
     }
     let market_pda = market.address(&program_id);

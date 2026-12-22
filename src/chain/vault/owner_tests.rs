@@ -214,7 +214,14 @@ fn settlement_rejects_wrong_owner_market_and_lifecycle() {
     m.settlement_price = 101;
     assert!(build_settle_position_ix(key(9), key(1), &p, &m).is_err());
     p.status = PositionStatus::Funded;
-    assert!(build_settle_position_ix(key(9), key(1), &p, &m).is_ok());
+    let wallet = build_settle_position_ix(key(9), key(1), &p, &m).unwrap();
+    // A standing order's escrow is the writer: the accounts are a wallet writer's.
+    p.flags = 8;
+    assert_eq!(
+        build_settle_position_ix(key(9), key(1), &p, &m).unwrap(),
+        wallet
+    );
+    p.flags = 0;
     p.market_pda = key(30);
     assert!(build_settle_position_ix(key(9), key(1), &p, &m).is_err());
 }
@@ -315,7 +322,7 @@ fn general_position_decoder_preserves_unknown_flags_but_settlement_rejects_them(
         Err(crate::chain::ChainError::Identity(_))
     ));
     assert!(build_settle_position_ix(key(9), buy.writer, &buy, &m).is_ok());
-    for (index, value) in [(5, 8), (6, 1), (7, 1)] {
+    for (index, value) in [(5, 16), (6, 1), (7, 1)] {
         let mut bytes = data.clone();
         bytes[index] = value;
         let account = solana_account::Account {
@@ -744,7 +751,10 @@ fn a_vault_liquidates_a_foreign_itm_option_from_and_into_its_own_atas() {
             AccountMeta::new_readonly(TOKEN_PROGRAM_ID, false),
         ]
     };
-    let tail = [AccountMeta::new_readonly(vault, false)];
+    let tail = [
+        AccountMeta::new_readonly(vault, false),
+        AccountMeta::new_readonly(m.addresses.global_config, false),
+    ];
     let call = m.liquidate_position(&p, &market).unwrap();
     assert_eq!(call.data, [87]);
     assert_eq!(

@@ -14,7 +14,7 @@ dependencies = [
 
 [[package]]
 name = "acta-maker-sdk"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",

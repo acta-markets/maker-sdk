@@ -605,8 +605,9 @@ impl Terms {
         let volume_fee = u64::try_from(bps(u128::from(notional), rates.volume_bps))
             .map_err(|_| TermsError::Overflow)?;
         let protocol_fee = if self.physical_single().is_some() {
-            let net = quote_atoms(price - bps(price, rates.premium_bps), scale, false)?;
-            (gross - net).min(volume_fee)
+            let premium_fee = u64::try_from(bps(u128::from(gross), rates.premium_bps))
+                .map_err(|_| TermsError::Overflow)?;
+            premium_fee.min(volume_fee)
         } else {
             volume_fee
         };
