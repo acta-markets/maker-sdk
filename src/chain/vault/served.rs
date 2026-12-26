@@ -234,7 +234,9 @@ pub struct VaultSwapIntent<'a> {
     pub quote: &'a SwapQuote,
     pub price_routes: PairPriceRoutes<'a>,
     pub min_output_floor: u64,
-    /// Least staging-mint output a stage may fill; 0 refuses stages.
+    /// Least staging-mint output a stage may fill; 0 refuses stages. One number covers every mint in
+    /// [`PairPriceRoutes::staging`], so pass the route of one staging mint per call when their units
+    /// differ in value.
     pub min_staged_output: u64,
     /// The vault before the request; checked against its second leg and staging slot.
     pub account: VaultAccount,
@@ -576,8 +578,9 @@ pub fn verify_vault_swap(
             "swap instruction is shorter than its fixed layout",
         ));
     };
-    // Only a recovery, staged or not, reads prices.
-    let price_section = if request.mode == VaultSwapMode::Recovery {
+    // A recovery reads prices, except to unstage.
+    let unstages = quote.staging.step() == Some(VaultStagingStep::Unstage);
+    let price_section = if request.mode == VaultSwapMode::Recovery && !unstages {
         served_price_section(priced_legs, routes.shards, priced)?
     } else {
         Vec::new()

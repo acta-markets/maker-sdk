@@ -1,5 +1,7 @@
+use std::collections::BTreeSet;
 use std::num::NonZeroU64;
 use std::str::FromStr;
+use std::sync::Mutex;
 
 use base64::engine::general_purpose::STANDARD;
 use serde_json::Value;
@@ -211,7 +213,7 @@ fn verify_swap_with_floor(
     let vault = manager(case, "swapper");
     let routes = price_routes(case);
     let staging = staging_routes(case);
-    verify_vault_swap(
+    let verdict = verify_vault_swap(
         &VaultSwapIntent {
             account: vault.test_account(fixture_slot(case)),
             ..swap_intent(
@@ -227,7 +229,105 @@ fn verify_swap_with_floor(
         tables,
         BOUNDS,
     )
-    .map(|_| ())
+    .map(|_| ());
+    if tables == [table(case)] {
+        record_verdict(case, request, quote, min_output_floor, verdict.is_ok());
+    }
+    verdict
+}
+
+const VERDICTS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/vault_swap_verdicts.json"
+);
+
+/// Shares every swap these tests judge with the Python and Go SDKs. `UPDATE_VECTORS=1` rewrites
+/// the file.
+fn record_verdict(
+    case: &Value,
+    request: &SwapQuoteData,
+    quote: &SwapQuote,
+    floor: u64,
+    accepted: bool,
+) {
+    static SEEN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    if std::env::var_os("UPDATE_VECTORS").is_none() {
+        return;
+    }
+    let index = cases().iter().position(|other| other == case).unwrap();
+    let valid_until = quote.valid_until.duration_since(std::time::UNIX_EPOCH);
+    let entry = serde_json::json!({
+        "case": index,
+        "answers_request": quote.request_id == request.request_id,
+        "mode": request.mode,
+        "direction": request.direction,
+        "amount": request.amount,
+        "slippage_bps": request.slippage_bps,
+        "floor": floor.to_string(),
+        "quote": {
+            "mode": quote.mode,
+            "in_amount": quote.in_amount,
+            "quoted_out_amount": quote.quoted_out_amount,
+            "minimum_out_amount": quote.minimum_out_amount,
+            "valid_until": valid_until.unwrap().as_secs(),
+            "staging": quote.staging,
+            "tx_base64": (quote.tx_base64 != served_tx(case)).then_some(&quote.tx_base64),
+        },
+        "accepted": accepted,
+    });
+    let mut seen = SEEN.lock().unwrap();
+    let _ = seen.insert(entry.to_string());
+    let entries: Vec<&str> = seen.iter().map(String::as_str).collect();
+    std::fs::write(VERDICTS, format!("[\n{}\n]\n", entries.join(",\n"))).unwrap();
+}
+
+#[test]
+fn stored_swap_verdicts_hold() {
+    if std::env::var_os("UPDATE_VECTORS").is_some() {
+        return;
+    }
+    let cases = cases();
+    let text = |value: &Value| value.as_str().unwrap().to_owned();
+    let stored = std::fs::read_to_string(VERDICTS).unwrap();
+    for (row, entry) in serde_json::from_str::<Vec<Value>>(&stored)
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
+        let case = &cases[usize::try_from(num(&entry["case"])).unwrap()];
+        let served = &entry["quote"];
+        let request = SwapQuoteData {
+            mode: serde_json::from_value(entry["mode"].clone()).unwrap(),
+            direction: serde_json::from_value(entry["direction"].clone()).unwrap(),
+            amount: text(&entry["amount"]),
+            slippage_bps: u16::try_from(num(&entry["slippage_bps"])).unwrap(),
+            ..swap_request(case)
+        };
+        let mut quote = SwapQuote {
+            mode: serde_json::from_value(served["mode"].clone()).unwrap(),
+            in_amount: text(&served["in_amount"]),
+            quoted_out_amount: text(&served["quoted_out_amount"]),
+            minimum_out_amount: text(&served["minimum_out_amount"]),
+            valid_until: std::time::UNIX_EPOCH
+                + std::time::Duration::from_secs(num(&served["valid_until"])),
+            staging: serde_json::from_value(served["staging"].clone()).unwrap(),
+            ..swap_quote(
+                case,
+                served["tx_base64"]
+                    .as_str()
+                    .map_or_else(|| served_tx(case), str::to_owned),
+            )
+        };
+        if entry["answers_request"] == false {
+            quote.request_id = Uuid::nil();
+        }
+        let floor = text(&entry["floor"]).parse().unwrap();
+        assert_eq!(
+            verify_swap_with_floor(case, &request, &quote, &[table(case)], floor).is_ok(),
+            entry["accepted"].as_bool().unwrap(),
+            "row {row}"
+        );
+    }
 }
 
 fn verify(
@@ -949,6 +1049,13 @@ fn served_minimum_below_the_operator_floor_is_rejected() {
                 "minimum output is below the operator's floor"
             ))
         );
+        quote.quoted_out_amount = "2000".into();
+        assert_eq!(
+            verify_swap_with_floor(case, &request, &quote, &tables, 0),
+            Err(VaultIntentError::Terms(
+                "minimum output exceeds the requested slippage"
+            ))
+        );
     }
 }
 
@@ -1036,6 +1143,12 @@ fn swap_hops_are_confined_and_bounded() {
         assert_eq!(
             raw(&|ix| ix.data[header_len(case) - 1] += 1),
             Err(VaultIntentError::Route("swap hops are truncated"))
+        );
+        assert_eq!(
+            raw(&|ix| ix.accounts[prefix].is_writable = true),
+            Err(VaultIntentError::Route(
+                "route makes a read-only account writable"
+            ))
         );
         assert!(matches!(
             raw(&|ix| ix.data[header_len(case) - 1] = 0),
@@ -1530,6 +1643,51 @@ fn recovery_stage_pins_main_valuation_and_hop_program() {
 
 /// The backend builds these; the buying wallet checks them, never the vault.
 #[test]
+fn recovery_unstage_reads_no_prices() {
+    let case = &cases()[19];
+    let tables = [table(case)];
+    let vault = manager(case, "swapper");
+    let mut request = swap_request(case);
+    request.mode = VaultSwapMode::Recovery;
+    request.direction = VaultSwapDirection::SecondToMain;
+    let (payer, mut ixs) = decoded(case);
+    let mut quote = swap_quote(case, String::new());
+    quote.mode = VaultSwapMode::Recovery;
+    let asset = VaultStagingAsset {
+        mint: key(&case["staging"]["mint"]),
+        token_program: ixs[swap_index(case)].accounts[8].pubkey,
+    };
+    let hop = VaultSwapHop {
+        program: Pubkey::new_from_array([9; 32]),
+        source: asset.vault_ata(&vault.addresses.vault),
+        destination: vault.addresses.vault_main_ata,
+        accounts: vec![
+            AccountMeta::new_readonly(vault.addresses.vault, false),
+            AccountMeta::new(asset.vault_ata(&vault.addresses.vault), false),
+            AccountMeta::new(vault.addresses.vault_main_ata, false),
+        ],
+        data: vec![1],
+        amount_offset: None,
+    };
+    let kind = VaultSwapKind::Staging {
+        step: VaultStagingStep::Unstage,
+        leg: VaultLeg::Main,
+        asset,
+        generation: num(&case["staging"]["generation"]),
+    };
+    let plan = VaultSwapPlan {
+        amount_in: num(&case["staging"]["amount_in"]),
+        minimum_out: NonZeroU64::new(num(&case["swap"]["minimum_out_amount"])),
+        valid_until: num(&case["swap"]["valid_until"]),
+        hops: vec![hop],
+    };
+    ixs.truncate(2);
+    ixs.push(vault.swap(kind, &plan).unwrap());
+    quote.tx_base64 = compile(payer, &ixs, &tables);
+    verify_swap(case, &request, &quote, &tables).unwrap();
+}
+
+#[test]
 fn served_vault_writer_buys_verify_for_the_wallet_holder() {
     let cases = serde_json::from_str::<Vec<Value>>(BUY_FIXTURE).unwrap();
     assert_eq!(cases.len(), 4);
@@ -1639,4 +1797,143 @@ fn backend_built_vault_buys_verify_and_bind_their_terms() {
         }
         assert!(vault_buy(&stranger, buy).is_err());
     }
+}
+
+/// Recovery (46) and closing (68) swaps that sell SECOND straight for MAIN.
+#[test]
+fn direct_recovery_and_closing_swaps_bind_every_account() {
+    let case = cases()
+        .into_iter()
+        .find(|case| case["kind"] == "swap" && case["swap"]["direction"] == "second_to_main")
+        .unwrap();
+    let tables = [table(&case)];
+    let vault = manager(&case, "swapper");
+    let (main, second) = price_routes(&case);
+    let (payer, served) = decoded(&case);
+    let s = swap_index(&case);
+    let plan = VaultSwapPlan {
+        amount_in: num(&case["swap"]["amount"]),
+        minimum_out: NonZeroU64::new(num(&case["swap"]["minimum_out_amount"])),
+        valid_until: num(&case["swap"]["valid_until"]),
+        hops: served_hops(
+            served[s].data[header_len(&case) - 1],
+            &served[s].data[header_len(&case)..],
+            &served[s].accounts[swap_prefix(&case)..],
+        )
+        .unwrap(),
+    };
+    let recovery = |main_shard, second_shard| VaultSwapKind::Recovery {
+        price_section: vault
+            .price_section_on((&main, main_shard), (&second, second_shard))
+            .unwrap(),
+    };
+    let (sold, closed) = (VaultSwapMode::Recovery, VaultSwapMode::Closing);
+    for (mode, kind, opcode, accepted) in [
+        (sold, recovery(0, 0), 46, true),
+        (sold, recovery(1, 0), 46, true),
+        (sold, recovery(0, 2), 46, false),
+        (closed, VaultSwapKind::Closing, 68, true),
+    ] {
+        let prefix = kind.fixed_accounts()
+            + match &kind {
+                VaultSwapKind::Recovery { price_section } => price_section.len(),
+                _ => 0,
+            };
+        let mut ixs = served.clone();
+        ixs[s] = vault.swap(kind, &plan).unwrap();
+        assert_eq!(ixs[s].data[0], opcode);
+        let judge = |mode, ixs: &[Instruction]| {
+            let mut request = swap_request(&case);
+            request.mode = mode;
+            let mut quote = swap_quote(&case, compile(payer, ixs, &tables));
+            quote.mode = mode;
+            verify_swap(&case, &request, &quote, &tables)
+        };
+        if !accepted {
+            assert_eq!(
+                judge(mode, &ixs),
+                Err(VaultIntentError::PriceSection("second"))
+            );
+            continue;
+        }
+        judge(mode, &ixs).unwrap();
+        for other in [sold, closed, VaultSwapMode::Rebalance] {
+            assert_eq!(judge(other, &ixs).is_ok(), other == mode);
+        }
+        for position in 0..prefix {
+            let mut replaced = ixs.clone();
+            replaced[s].accounts[position].pubkey = Pubkey::new_from_array([0x55; 32]);
+            assert!(judge(mode, &replaced).is_err(), "account {position}");
+        }
+    }
+}
+
+/// Opens with the right instructions in a transaction the venue must not serve.
+#[test]
+fn opens_of_the_wrong_wire_shape_match_the_shared_vectors() {
+    let cases = cases();
+    let mut rows = Vec::new();
+    for kind in ["vault_taker", "vault_maker", "vault_to_vault"] {
+        let index = cases.iter().position(|case| case["kind"] == kind).unwrap();
+        let case = &cases[index];
+        let (payer, ixs) = decoded(case);
+        let served = table(case);
+        let mut short = served.clone();
+        short.addresses.truncate(1);
+        let mut position = served.clone();
+        position
+            .addresses
+            .push(ixs[ixs.len() - 3].accounts[2].pubkey);
+        let legacy = encode(VersionedMessage::Legacy(Message::new_with_blockhash(
+            &ixs,
+            Some(&payer),
+            &Hash::new_from_array([9; 32]),
+        )));
+        let compiled =
+            |table: &AddressLookupTableAccount| compile(payer, &ixs, std::slice::from_ref(table));
+        for (refusal, tx_base64, table) in [
+            ("legacy", legacy, None),
+            ("no_lookup_table", compile(payer, &ixs, &[]), None),
+            ("too_large", compiled(&short), Some(short)),
+            (
+                "position_in_lookup_table",
+                compiled(&position),
+                Some(position),
+            ),
+        ] {
+            // A fill fits the packet even without its table.
+            if kind == "vault_maker" && refusal == "too_large" {
+                continue;
+            }
+            let tables: Vec<_> = table.into_iter().collect();
+            let error = verify(case, &tx_base64, &tables).unwrap_err();
+            assert!(
+                match refusal {
+                    "legacy" => error == VaultIntentError::OpenRequiresVersionZero,
+                    "no_lookup_table" => error == VaultIntentError::OpenRequiresLookupTable,
+                    "too_large" =>
+                        matches!(error, VaultIntentError::OpenTransactionTooLarge { .. }),
+                    _ => matches!(error, VaultIntentError::OpenRequiresStaticAccount(_)),
+                },
+                "{kind} {refusal}: {error}"
+            );
+            rows.push(serde_json::json!({
+                "case": index,
+                "refusal": refusal,
+                "wire_bytes": STANDARD.decode(&tx_base64).unwrap().len(),
+                "lookup_tables": tables
+                    .iter()
+                    .map(|table| {
+                        let addresses = table.addresses.iter().map(Pubkey::to_string);
+                        serde_json::json!({
+                            "key": table.key.to_string(),
+                            "addresses": addresses.collect::<Vec<_>>(),
+                        })
+                    })
+                    .collect::<Vec<_>>(),
+                "tx_base64": tx_base64,
+            }));
+        }
+    }
+    crate::vectors_tests::check("vault_open_refusals.json", &rows.into());
 }

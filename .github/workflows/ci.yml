@@ -35,5 +35,57 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --locked --all-features
 
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.14"]
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[dev]"
+      - run: ruff format --check .
+      - run: ruff check .
+      - run: MYPYPATH=tests mypy src tests
+      - run: mypy examples
+      - run: pytest -q
+
+  python-package:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install build
+      - run: python -m build
+      - run: python -m venv "$RUNNER_TEMP/venv"
+      - run: $RUNNER_TEMP/venv/bin/pip install dist/*.whl
+      - run: $RUNNER_TEMP/venv/bin/python -c "import acta_maker_sdk, acta_maker_sdk.messages"
+        working-directory: ${{ runner.temp }}
+
+  go:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
+
 # scripts/check-protocol-tags.sh needs a rust-backend checkout, which is
 # private; run it locally via scripts/test.sh.

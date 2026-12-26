@@ -1,0 +1,856 @@
+[
+  {
+    "maker_owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+    "min_quote_validity_seconds": 5,
+    "name": "second_strike",
+    "nonce": "18446744073709551615",
+    "now": 1800000000,
+    "price": "-5123456789",
+    "quote": {
+      "nonce": "18446744073709551615",
+      "order_id": "afc73ace75244c64df7164932d64301f1b4ebac920105473e7ed78aa1e6a17d3",
+      "price": "-5123456789",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "signature": "3Geqwa9aYdEzj4WUX965wBczQFaGsMtdqZdWUnMxgu9a8U4dGDybz5cWDZ156XVHnoY1ijGetvyxkK4Fk8ohX8NK",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "110000000000"
+          }
+        ],
+        "settlement": "physical"
+      },
+      "valid_until": 1800000060
+    },
+    "quote_decimals": 6,
+    "rfq": {
+      "deal": {
+        "type": "regular"
+      },
+      "expires_at": 1800000300,
+      "market_descriptor": {
+        "expiry_ts": 2000000000,
+        "market_pda": "34n9dGWTKwHEgUQqCjR4ndngEDpGS5WbKvXkZBemBJBd",
+        "program_id": "33Ezs5eoa16QyPW8wifnyz2nCyMEcq2crqkVBNjnTE8U",
+        "quote_mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "underlying_mint": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"
+      },
+      "order_options": {
+        "strikes": [
+          "100000000000",
+          "110000000000",
+          "120000000000"
+        ],
+        "type": "ladder"
+      },
+      "quantity": "1234567",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "sent_at": 0,
+      "taker_owner": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          }
+        ],
+        "settlement": "physical"
+      }
+    },
+    "settlement_buffer_seconds": 30,
+    "signer_seed": "0303030303030303030303030303030303030303030303030303030303030303",
+    "terms": {
+      "legs": [
+        {
+          "kind": "call",
+          "ratio": -1,
+          "strike": "110000000000"
+        }
+      ],
+      "settlement": "physical"
+    },
+    "underlying_decimals": 9,
+    "valid_until": 1800000060
+  },
+  {
+    "maker_owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+    "min_quote_validity_seconds": 5,
+    "name": "requested_strike",
+    "nonce": "18446744073709551614",
+    "now": 1800000000,
+    "price": "-5123456789",
+    "quote": {
+      "nonce": "18446744073709551614",
+      "order_id": "217f0cc4917c4fab088794a6002ab7dfd3a3a100c758537d98a044768e915757",
+      "price": "-5123456789",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "signature": "2B1qov86pRTmufUQ7sfuQzncHPZfitSzpnVJVF4D5YTipYcP5Qa1twHLPamK9dtxsAKRn2e4mcEu5RB3rxJaYYDs",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          }
+        ],
+        "settlement": "physical"
+      },
+      "valid_until": 1800000060
+    },
+    "quote_decimals": 6,
+    "rfq": {
+      "deal": {
+        "type": "regular"
+      },
+      "expires_at": 1800000300,
+      "market_descriptor": {
+        "expiry_ts": 2000000000,
+        "market_pda": "34n9dGWTKwHEgUQqCjR4ndngEDpGS5WbKvXkZBemBJBd",
+        "program_id": "33Ezs5eoa16QyPW8wifnyz2nCyMEcq2crqkVBNjnTE8U",
+        "quote_mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "underlying_mint": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"
+      },
+      "order_options": {
+        "strikes": [
+          "100000000000",
+          "110000000000",
+          "120000000000"
+        ],
+        "type": "ladder"
+      },
+      "quantity": "1234567",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "sent_at": 0,
+      "taker_owner": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          }
+        ],
+        "settlement": "physical"
+      }
+    },
+    "settlement_buffer_seconds": 30,
+    "signer_seed": "0303030303030303030303030303030303030303030303030303030303030303",
+    "terms": {
+      "legs": [
+        {
+          "kind": "call",
+          "ratio": -1,
+          "strike": "100000000000"
+        }
+      ],
+      "settlement": "physical"
+    },
+    "underlying_decimals": 9,
+    "valid_until": 1800000060
+  },
+  {
+    "maker_owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+    "min_quote_validity_seconds": 5,
+    "name": "taker_buys_a_put",
+    "nonce": "18446744073709551613",
+    "now": 1800000000,
+    "price": "3000000007",
+    "quote": {
+      "nonce": "18446744073709551613",
+      "order_id": "777535cb167ee1650dfe130c88ccb6557cdc82a520f368b7e3548ff2f2a84f50",
+      "price": "3000000007",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "signature": "3vnYmheJ6v5gxBLsQqTo8V9Z2WZhhrowftdp8StxKAPLuSKw6heCDJrZ9v88vmcQt5VEpmg42nj2CZei9czyFaiA",
+      "terms": {
+        "legs": [
+          {
+            "kind": "put",
+            "ratio": 1,
+            "strike": "80000000000"
+          }
+        ],
+        "settlement": "physical"
+      },
+      "valid_until": 1800000031
+    },
+    "quote_decimals": 6,
+    "rfq": {
+      "deal": {
+        "type": "regular"
+      },
+      "expires_at": 1800000300,
+      "market_descriptor": {
+        "expiry_ts": 2000000000,
+        "market_pda": "34n9dGWTKwHEgUQqCjR4ndngEDpGS5WbKvXkZBemBJBd",
+        "program_id": "33Ezs5eoa16QyPW8wifnyz2nCyMEcq2crqkVBNjnTE8U",
+        "quote_mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "underlying_mint": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"
+      },
+      "order_options": {
+        "type": "exact"
+      },
+      "quantity": "1234567",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "sent_at": 0,
+      "taker_owner": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+      "terms": {
+        "legs": [
+          {
+            "kind": "put",
+            "ratio": 1,
+            "strike": "80000000000"
+          }
+        ],
+        "settlement": "physical"
+      }
+    },
+    "settlement_buffer_seconds": 30,
+    "signer_seed": "0303030303030303030303030303030303030303030303030303030303030303",
+    "terms": {
+      "legs": [
+        {
+          "kind": "put",
+          "ratio": 1,
+          "strike": "80000000000"
+        }
+      ],
+      "settlement": "physical"
+    },
+    "underlying_decimals": 9,
+    "valid_until": 1800000031
+  },
+  {
+    "maker_owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+    "min_quote_validity_seconds": 5,
+    "name": "taker_writes_a_spread",
+    "nonce": "18446744073709551612",
+    "now": 1800000000,
+    "price": "-7000000001",
+    "quote": {
+      "nonce": "18446744073709551612",
+      "order_id": "fb8871d7bdcc164c16291fe636232707b73b6d90ee8a05833dc1a299805adb50",
+      "price": "-7000000001",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "signature": "4PqQnC8kDDbNTETnVrz7QZe37gjeyPHMZiG3PRHQhWiXtxY2CkJEbxgZhPYbZH1wEAuvHXsMLfhRbmQDwUDFBuJi",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          },
+          {
+            "kind": "call",
+            "ratio": 1,
+            "strike": "120000000000"
+          }
+        ],
+        "settlement": "cash"
+      },
+      "valid_until": 1800000060
+    },
+    "quote_decimals": 6,
+    "rfq": {
+      "deal": {
+        "type": "regular"
+      },
+      "expires_at": 1800000300,
+      "market_descriptor": {
+        "expiry_ts": 2000000000,
+        "market_pda": "34n9dGWTKwHEgUQqCjR4ndngEDpGS5WbKvXkZBemBJBd",
+        "program_id": "33Ezs5eoa16QyPW8wifnyz2nCyMEcq2crqkVBNjnTE8U",
+        "quote_mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "underlying_mint": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"
+      },
+      "order_options": {
+        "type": "exact"
+      },
+      "quantity": "1234567",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "sent_at": 0,
+      "taker_owner": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          },
+          {
+            "kind": "call",
+            "ratio": 1,
+            "strike": "120000000000"
+          }
+        ],
+        "settlement": "cash"
+      }
+    },
+    "settlement_buffer_seconds": 30,
+    "signer_seed": "0303030303030303030303030303030303030303030303030303030303030303",
+    "terms": {
+      "legs": [
+        {
+          "kind": "call",
+          "ratio": -1,
+          "strike": "100000000000"
+        },
+        {
+          "kind": "call",
+          "ratio": 1,
+          "strike": "120000000000"
+        }
+      ],
+      "settlement": "cash"
+    },
+    "underlying_decimals": 9,
+    "valid_until": 1800000060
+  },
+  {
+    "maker_owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+    "min_quote_validity_seconds": 5,
+    "name": "auction",
+    "nonce": "18446744073709551611",
+    "now": 1800000000,
+    "price": "-5123456789",
+    "quote": {
+      "nonce": "18446744073709551611",
+      "order_id": "70328243e5d45ae82ba425278319dee5870ab49b5e22398c50de650602e8aff3",
+      "price": "-5123456789",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "signature": "o3t8P7yRXpnUb44Ff595h3Luhnhwd4qK3NvmMUJW9MhtUGt64wXf9qxGeaMqyXDdFiSWZRHTs5NxgJUrmCMRcWg",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          }
+        ],
+        "settlement": "physical"
+      },
+      "valid_until": 1800000900
+    },
+    "quote_decimals": 6,
+    "rfq": {
+      "deal": {
+        "allocations": [],
+        "handout_end": 1800000900,
+        "pooled": true,
+        "round": 2940,
+        "type": "standing_order"
+      },
+      "expires_at": 1800000300,
+      "market_descriptor": {
+        "expiry_ts": 2000000000,
+        "market_pda": "34n9dGWTKwHEgUQqCjR4ndngEDpGS5WbKvXkZBemBJBd",
+        "program_id": "33Ezs5eoa16QyPW8wifnyz2nCyMEcq2crqkVBNjnTE8U",
+        "quote_mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "underlying_mint": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"
+      },
+      "order_options": {
+        "type": "exact"
+      },
+      "quantity": "1234567",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "sent_at": 0,
+      "taker_owner": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          }
+        ],
+        "settlement": "physical"
+      }
+    },
+    "settlement_buffer_seconds": 30,
+    "signer_seed": "0303030303030303030303030303030303030303030303030303030303030303",
+    "terms": {
+      "legs": [
+        {
+          "kind": "call",
+          "ratio": -1,
+          "strike": "100000000000"
+        }
+      ],
+      "settlement": "physical"
+    },
+    "underlying_decimals": 9,
+    "valid_until": 1800000900
+  },
+  {
+    "maker_owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+    "min_quote_validity_seconds": 5,
+    "name": "unoffered_strike",
+    "nonce": "18446744073709551610",
+    "now": 1800000000,
+    "price": "-5123456789",
+    "quote": null,
+    "quote_decimals": 6,
+    "rfq": {
+      "deal": {
+        "type": "regular"
+      },
+      "expires_at": 1800000300,
+      "market_descriptor": {
+        "expiry_ts": 2000000000,
+        "market_pda": "34n9dGWTKwHEgUQqCjR4ndngEDpGS5WbKvXkZBemBJBd",
+        "program_id": "33Ezs5eoa16QyPW8wifnyz2nCyMEcq2crqkVBNjnTE8U",
+        "quote_mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "underlying_mint": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"
+      },
+      "order_options": {
+        "strikes": [
+          "100000000000",
+          "110000000000",
+          "120000000000"
+        ],
+        "type": "ladder"
+      },
+      "quantity": "1234567",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "sent_at": 0,
+      "taker_owner": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          }
+        ],
+        "settlement": "physical"
+      }
+    },
+    "settlement_buffer_seconds": 30,
+    "signer_seed": "0303030303030303030303030303030303030303030303030303030303030303",
+    "terms": {
+      "legs": [
+        {
+          "kind": "call",
+          "ratio": -1,
+          "strike": "130000000000"
+        }
+      ],
+      "settlement": "physical"
+    },
+    "underlying_decimals": 9,
+    "valid_until": 1800000060
+  },
+  {
+    "maker_owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+    "min_quote_validity_seconds": 5,
+    "name": "wrong_sign",
+    "nonce": "18446744073709551609",
+    "now": 1800000000,
+    "price": "1",
+    "quote": null,
+    "quote_decimals": 6,
+    "rfq": {
+      "deal": {
+        "type": "regular"
+      },
+      "expires_at": 1800000300,
+      "market_descriptor": {
+        "expiry_ts": 2000000000,
+        "market_pda": "34n9dGWTKwHEgUQqCjR4ndngEDpGS5WbKvXkZBemBJBd",
+        "program_id": "33Ezs5eoa16QyPW8wifnyz2nCyMEcq2crqkVBNjnTE8U",
+        "quote_mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "underlying_mint": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"
+      },
+      "order_options": {
+        "strikes": [
+          "100000000000",
+          "110000000000",
+          "120000000000"
+        ],
+        "type": "ladder"
+      },
+      "quantity": "1234567",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "sent_at": 0,
+      "taker_owner": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          }
+        ],
+        "settlement": "physical"
+      }
+    },
+    "settlement_buffer_seconds": 30,
+    "signer_seed": "0303030303030303030303030303030303030303030303030303030303030303",
+    "terms": {
+      "legs": [
+        {
+          "kind": "call",
+          "ratio": -1,
+          "strike": "100000000000"
+        }
+      ],
+      "settlement": "physical"
+    },
+    "underlying_decimals": 9,
+    "valid_until": 1800000060
+  },
+  {
+    "maker_owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+    "min_quote_validity_seconds": 5,
+    "name": "premium_of_zero",
+    "nonce": "18446744073709551608",
+    "now": 1800000000,
+    "price": "-1",
+    "quote": null,
+    "quote_decimals": 6,
+    "rfq": {
+      "deal": {
+        "type": "regular"
+      },
+      "expires_at": 1800000300,
+      "market_descriptor": {
+        "expiry_ts": 2000000000,
+        "market_pda": "34n9dGWTKwHEgUQqCjR4ndngEDpGS5WbKvXkZBemBJBd",
+        "program_id": "33Ezs5eoa16QyPW8wifnyz2nCyMEcq2crqkVBNjnTE8U",
+        "quote_mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "underlying_mint": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"
+      },
+      "order_options": {
+        "strikes": [
+          "100000000000",
+          "110000000000",
+          "120000000000"
+        ],
+        "type": "ladder"
+      },
+      "quantity": "1234567",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "sent_at": 0,
+      "taker_owner": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          }
+        ],
+        "settlement": "physical"
+      }
+    },
+    "settlement_buffer_seconds": 30,
+    "signer_seed": "0303030303030303030303030303030303030303030303030303030303030303",
+    "terms": {
+      "legs": [
+        {
+          "kind": "call",
+          "ratio": -1,
+          "strike": "100000000000"
+        }
+      ],
+      "settlement": "physical"
+    },
+    "underlying_decimals": 9,
+    "valid_until": 1800000060
+  },
+  {
+    "maker_owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+    "min_quote_validity_seconds": 5,
+    "name": "too_soon",
+    "nonce": "18446744073709551607",
+    "now": 1800000000,
+    "price": "-5123456789",
+    "quote": null,
+    "quote_decimals": 6,
+    "rfq": {
+      "deal": {
+        "type": "regular"
+      },
+      "expires_at": 1800000300,
+      "market_descriptor": {
+        "expiry_ts": 2000000000,
+        "market_pda": "34n9dGWTKwHEgUQqCjR4ndngEDpGS5WbKvXkZBemBJBd",
+        "program_id": "33Ezs5eoa16QyPW8wifnyz2nCyMEcq2crqkVBNjnTE8U",
+        "quote_mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "underlying_mint": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"
+      },
+      "order_options": {
+        "strikes": [
+          "100000000000",
+          "110000000000",
+          "120000000000"
+        ],
+        "type": "ladder"
+      },
+      "quantity": "1234567",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "sent_at": 0,
+      "taker_owner": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          }
+        ],
+        "settlement": "physical"
+      }
+    },
+    "settlement_buffer_seconds": 30,
+    "signer_seed": "0303030303030303030303030303030303030303030303030303030303030303",
+    "terms": {
+      "legs": [
+        {
+          "kind": "call",
+          "ratio": -1,
+          "strike": "100000000000"
+        }
+      ],
+      "settlement": "physical"
+    },
+    "underlying_decimals": 9,
+    "valid_until": 1800000004
+  },
+  {
+    "maker_owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+    "min_quote_validity_seconds": 5,
+    "name": "settlement_buffer",
+    "nonce": "18446744073709551606",
+    "now": 1800000000,
+    "price": "-5123456789",
+    "quote": null,
+    "quote_decimals": 6,
+    "rfq": {
+      "deal": {
+        "type": "regular"
+      },
+      "expires_at": 1800000300,
+      "market_descriptor": {
+        "expiry_ts": 2000000000,
+        "market_pda": "34n9dGWTKwHEgUQqCjR4ndngEDpGS5WbKvXkZBemBJBd",
+        "program_id": "33Ezs5eoa16QyPW8wifnyz2nCyMEcq2crqkVBNjnTE8U",
+        "quote_mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "underlying_mint": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"
+      },
+      "order_options": {
+        "strikes": [
+          "100000000000",
+          "110000000000",
+          "120000000000"
+        ],
+        "type": "ladder"
+      },
+      "quantity": "1234567",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "sent_at": 0,
+      "taker_owner": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          }
+        ],
+        "settlement": "physical"
+      }
+    },
+    "settlement_buffer_seconds": 30,
+    "signer_seed": "0303030303030303030303030303030303030303030303030303030303030303",
+    "terms": {
+      "legs": [
+        {
+          "kind": "call",
+          "ratio": -1,
+          "strike": "100000000000"
+        }
+      ],
+      "settlement": "physical"
+    },
+    "underlying_decimals": 9,
+    "valid_until": 1800000030
+  },
+  {
+    "maker_owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+    "min_quote_validity_seconds": 5,
+    "name": "after_the_market",
+    "nonce": "18446744073709551605",
+    "now": 1800000000,
+    "price": "-5123456789",
+    "quote": null,
+    "quote_decimals": 6,
+    "rfq": {
+      "deal": {
+        "type": "regular"
+      },
+      "expires_at": 1800000300,
+      "market_descriptor": {
+        "expiry_ts": 2000000000,
+        "market_pda": "34n9dGWTKwHEgUQqCjR4ndngEDpGS5WbKvXkZBemBJBd",
+        "program_id": "33Ezs5eoa16QyPW8wifnyz2nCyMEcq2crqkVBNjnTE8U",
+        "quote_mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "underlying_mint": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"
+      },
+      "order_options": {
+        "strikes": [
+          "100000000000",
+          "110000000000",
+          "120000000000"
+        ],
+        "type": "ladder"
+      },
+      "quantity": "1234567",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "sent_at": 0,
+      "taker_owner": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          }
+        ],
+        "settlement": "physical"
+      }
+    },
+    "settlement_buffer_seconds": 30,
+    "signer_seed": "0303030303030303030303030303030303030303030303030303030303030303",
+    "terms": {
+      "legs": [
+        {
+          "kind": "call",
+          "ratio": -1,
+          "strike": "100000000000"
+        }
+      ],
+      "settlement": "physical"
+    },
+    "underlying_decimals": 9,
+    "valid_until": 2000000001
+  },
+  {
+    "maker_owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+    "min_quote_validity_seconds": 5,
+    "name": "auction_settlement_buffer",
+    "nonce": "18446744073709551604",
+    "now": 1800000000,
+    "price": "-5123456789",
+    "quote": null,
+    "quote_decimals": 6,
+    "rfq": {
+      "deal": {
+        "allocations": [],
+        "handout_end": 1800000900,
+        "pooled": true,
+        "round": 2940,
+        "type": "standing_order"
+      },
+      "expires_at": 1800000300,
+      "market_descriptor": {
+        "expiry_ts": 2000000000,
+        "market_pda": "34n9dGWTKwHEgUQqCjR4ndngEDpGS5WbKvXkZBemBJBd",
+        "program_id": "33Ezs5eoa16QyPW8wifnyz2nCyMEcq2crqkVBNjnTE8U",
+        "quote_mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "underlying_mint": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"
+      },
+      "order_options": {
+        "type": "exact"
+      },
+      "quantity": "1234567",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "sent_at": 0,
+      "taker_owner": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          }
+        ],
+        "settlement": "physical"
+      }
+    },
+    "settlement_buffer_seconds": 30,
+    "signer_seed": "0303030303030303030303030303030303030303030303030303030303030303",
+    "terms": {
+      "legs": [
+        {
+          "kind": "call",
+          "ratio": -1,
+          "strike": "100000000000"
+        }
+      ],
+      "settlement": "physical"
+    },
+    "underlying_decimals": 9,
+    "valid_until": 1800000330
+  },
+  {
+    "maker_owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+    "min_quote_validity_seconds": 5,
+    "name": "after_the_handout",
+    "nonce": "18446744073709551603",
+    "now": 1800000000,
+    "price": "-5123456789",
+    "quote": null,
+    "quote_decimals": 6,
+    "rfq": {
+      "deal": {
+        "allocations": [],
+        "handout_end": 1800000900,
+        "pooled": true,
+        "round": 2940,
+        "type": "standing_order"
+      },
+      "expires_at": 1800000300,
+      "market_descriptor": {
+        "expiry_ts": 2000000000,
+        "market_pda": "34n9dGWTKwHEgUQqCjR4ndngEDpGS5WbKvXkZBemBJBd",
+        "program_id": "33Ezs5eoa16QyPW8wifnyz2nCyMEcq2crqkVBNjnTE8U",
+        "quote_mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "underlying_mint": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"
+      },
+      "order_options": {
+        "type": "exact"
+      },
+      "quantity": "1234567",
+      "rfq_id": "00000000-0000-0000-0000-00000000002a",
+      "sent_at": 0,
+      "taker_owner": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+      "terms": {
+        "legs": [
+          {
+            "kind": "call",
+            "ratio": -1,
+            "strike": "100000000000"
+          }
+        ],
+        "settlement": "physical"
+      }
+    },
+    "settlement_buffer_seconds": 30,
+    "signer_seed": "0303030303030303030303030303030303030303030303030303030303030303",
+    "terms": {
+      "legs": [
+        {
+          "kind": "call",
+          "ratio": -1,
+          "strike": "100000000000"
+        }
+      ],
+      "settlement": "physical"
+    },
+    "underlying_decimals": 9,
+    "valid_until": 1800000901
+  }
+]

@@ -1,17 +1,19 @@
 [package]
 name = "acta-maker-sdk"
-version = "0.18.1"
+version = "0.18.2"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT"
 description = "Rust SDK for the Acta options RFQ venue on Solana: maker and vault-operator WebSocket clients, order signing, chain builders"
-repository = "https://github.com/acta-markets/rust-maker-sdk"
+repository = "https://github.com/acta-markets/maker-sdk"
 homepage = "https://beta.acta.markets/docs"
 documentation = "https://docs.rs/acta-maker-sdk"
 keywords = ["rfq", "options", "defi", "solana", "market-maker"]
 categories = ["api-bindings", "cryptography::cryptocurrencies", "finance"]
 readme = "README.md"
 exclude = [
+  "go/",
+  "python/",
   "scripts/",
   ".github/",
   "tests/",

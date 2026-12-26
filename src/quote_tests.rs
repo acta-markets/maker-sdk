@@ -753,3 +753,120 @@ fn standing_order_quote_outlives_expires_at_by_the_settlement_buffer() {
             .is_ok()
     );
 }
+
+/// Full quotes, from the wire RFQ to the signed `Quote`.
+#[test]
+fn quotes_match_the_shared_vectors() {
+    const UNIT: u64 = 1_000_000_000;
+    let decimals = crate::TokenDecimals {
+        underlying: crate::types::ids::Decimals(9),
+        quote: crate::types::ids::Decimals(6),
+    };
+    let window = QuoteWindow {
+        min_quote_validity: Duration::from_secs(5),
+        settlement_buffer: Duration::from_secs(30),
+    };
+    let rfq = |terms, options| {
+        let mut rfq = broadcast(terms, options);
+        rfq.quantity = Quantity::new(1_234_567);
+        rfq
+    };
+    let ladder = || OrderOptions::Ladder {
+        strikes: [100, 110, 120]
+            .map(|strike| crate::types::ids::Strike::new(strike * UNIT))
+            .into(),
+    };
+    let call = |strike| covered_call(strike * UNIT);
+    let long_put = Terms::physical(&[Leg::new(LegKind::Put, 80 * UNIT, 1)]).unwrap();
+    let spread = Terms::cash(&[
+        Leg::new(LegKind::Call, 100 * UNIT, -1),
+        Leg::new(LegKind::Call, 120 * UNIT, 1),
+    ])
+    .unwrap();
+    let now = 1_800_000_000;
+    let mut auction = rfq(call(100), OrderOptions::Exact {});
+    auction.expires_at = UNIX_EPOCH + Duration::from_secs(now + 300);
+    auction.deal = crate::ws::types::RfqDeal::StandingOrder {
+        round: 2_940,
+        pooled: true,
+        handout_end: UNIX_EPOCH + Duration::from_secs(now + 900),
+        allocations: Vec::new(),
+    };
+    let ladder_rfq = rfq(call(100), ladder());
+    let price = -5_123_456_789;
+    let rows = [
+        ("second_strike", &ladder_rfq, call(110), price, now + 60),
+        ("requested_strike", &ladder_rfq, call(100), price, now + 60),
+        (
+            "taker_buys_a_put",
+            &rfq(long_put, OrderOptions::Exact {}),
+            long_put,
+            3_000_000_007,
+            now + 31,
+        ),
+        (
+            "taker_writes_a_spread",
+            &rfq(spread, OrderOptions::Exact {}),
+            spread,
+            -7_000_000_001,
+            now + 60,
+        ),
+        ("auction", &auction, call(100), price, now + 900),
+        ("unoffered_strike", &ladder_rfq, call(130), price, now + 60),
+        ("wrong_sign", &ladder_rfq, call(100), 1, now + 60),
+        ("premium_of_zero", &ladder_rfq, call(100), -1, now + 60),
+        ("too_soon", &ladder_rfq, call(100), price, now + 4),
+        ("settlement_buffer", &ladder_rfq, call(100), price, now + 30),
+        (
+            "after_the_market",
+            &ladder_rfq,
+            call(100),
+            price,
+            2_000_000_001,
+        ),
+        (
+            "auction_settlement_buffer",
+            &auction,
+            call(100),
+            price,
+            now + 330,
+        ),
+        ("after_the_handout", &auction, call(100), price, now + 901),
+    ];
+    let maker_owner = crate::Address32::new([9; 32]);
+    let vectors: serde_json::Value = rows
+        .into_iter()
+        .enumerate()
+        .map(|(index, (name, rfq, terms, price, valid_until))| {
+            let nonce = u64::MAX - index as u64;
+            let quote = RfqBinding::from_broadcast(rfq, decimals)
+                .unwrap()
+                .quote(
+                    window,
+                    SignedPrice(price),
+                    QuoteExpiry::from_unix_seconds(valid_until),
+                    Nonce::new(nonce),
+                )
+                .terms(terms)
+                .sign_at(QuoteExpiry::from_unix_seconds(now), maker_owner, &signer());
+            assert_eq!(quote.is_ok(), index < 5, "{name}: {quote:?}");
+            serde_json::json!({
+                "name": name,
+                "rfq": rfq,
+                "underlying_decimals": decimals.underlying,
+                "quote_decimals": decimals.quote,
+                "min_quote_validity_seconds": window.min_quote_validity.as_secs(),
+                "settlement_buffer_seconds": window.settlement_buffer.as_secs(),
+                "now": now,
+                "terms": terms,
+                "price": price.to_string(),
+                "valid_until": valid_until,
+                "nonce": nonce.to_string(),
+                "maker_owner": maker_owner,
+                "signer_seed": hex::encode([3; 32]),
+                "quote": quote.ok(),
+            })
+        })
+        .collect();
+    crate::vectors_tests::check("quote_vectors.json", &vectors);
+}

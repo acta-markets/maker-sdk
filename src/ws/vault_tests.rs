@@ -203,8 +203,17 @@ async fn vault_handshake_response(socket: &mut Socket, response: ServerMessage) 
     send_server(socket, response).await;
 }
 
-/// Answer reconcile reads in the order they arrive, asserting the expected set.
 async fn answer_reconcile(socket: &mut Socket, expected: &[&str]) {
+    answer_reconcile_as(socket, expected, None).await;
+}
+
+/// Answer reconcile reads in the order they arrive, asserting the expected set. `maker_refusal`
+/// answers the reads the server keeps for the key that signs the vault's quotes.
+async fn answer_reconcile_as(
+    socket: &mut Socket,
+    expected: &[&str],
+    maker_refusal: Option<&crate::ws::types::ServerError>,
+) {
     for expected_type in expected {
         let mut read = receive_client(socket).await;
         if let ClientMessage::Subscribe(subscribe) = read {
@@ -223,6 +232,22 @@ async fn answer_reconcile(socket: &mut Socket, expected: &[&str]) {
         }
         let actual: &'static str = (&read).into();
         assert_eq!(actual, *expected_type, "unexpected reconcile read {read:?}");
+        if let Some(refusal) = maker_refusal
+            && matches!(
+                read,
+                ClientMessage::GetMmSummary(_)
+                    | ClientMessage::GetActiveRfqs(_)
+                    | ClientMessage::GetMyQuotes(_)
+            )
+        {
+            let refused = crate::ws::types::ReplyMessage::failed(
+                read.request_id().expect("read id"),
+                refusal.clone(),
+                crate::ws::types::server::Delivery::NotApplicable,
+            );
+            send_server(socket, ServerMessage::Reply(refused)).await;
+            continue;
+        }
         let reply = match read {
             ClientMessage::GetMyActiveRfqs(m) => ServerMessage::MyActiveRfqs(MyActiveRfqsData {
                 next_cursor: None,
@@ -370,7 +395,7 @@ async fn vault_auth_handshake_reaches_ready_with_taker_reconcile() {
     assert!(client.is_authorized());
 
     let mut saw = Vec::new();
-    while let Ok(event) = events.try_recv() {
+    while let Ok(Ok(event)) = tokio::time::timeout(Duration::from_secs(2), events.recv()).await {
         saw.push(std::mem::discriminant(&event));
         if matches!(event, ManagedWsEvent::Ready) {
             break;
@@ -390,6 +415,50 @@ async fn vault_auth_handshake_reaches_ready_with_taker_reconcile() {
     assert!(grants.borrow().is_none());
     assert!(!client.is_authorized());
     peer.await.expect("peer");
+}
+
+async fn governance_session(refusal: crate::ws::types::ServerError) -> bool {
+    let (listener, url) = bind().await;
+    let peer = tokio::spawn(async move {
+        let mut socket = accept(&listener).await;
+        vault_handshake_response(
+            &mut socket,
+            ServerMessage::VaultAuthSuccess(VaultAuthSuccessData {
+                vault_pda: vault_pda(),
+                operator: crate::Address32::new(operator().pubkey_bytes()),
+                operator_kind: VaultOperatorKind::Governance,
+            }),
+        )
+        .await;
+        answer_reconcile_as(&mut socket, ALL_READS, Some(&refusal)).await;
+        drain_until_closed(socket).await;
+    });
+    let client = VaultOperatorClient::spawn(config(url)).expect("spawn vault client");
+    let mut events = client.subscribe_events();
+    let ready = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match events.recv().await.expect("events") {
+                ManagedWsEvent::Ready => return true,
+                ManagedWsEvent::Error(_) => return false,
+                _ => {}
+            }
+        }
+    })
+    .await
+    .expect("the recovery ends");
+    client.close().await.expect("close");
+    let _ = peer.await;
+    ready
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_governance_key_that_does_not_quote_becomes_ready() {
+    use crate::types::AuthRequiredAction;
+    use crate::ws::types::ServerError;
+
+    let refused = |action| ServerError::Unauthenticated { action };
+    assert!(governance_session(refused(AuthRequiredAction::ReadMakerData)).await);
+    assert!(!governance_session(refused(AuthRequiredAction::RequestPositions)).await);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -367,13 +367,22 @@ impl VaultManager {
         second: &PriceRoute,
         shard: u16,
     ) -> Result<Vec<AccountMeta>, VaultChainError> {
+        self.price_section_on((main, shard), (second, shard))
+    }
+
+    /// [`Self::price_section`] with each leg on its own shard.
+    pub(crate) fn price_section_on(
+        &self,
+        (main, main_shard): (&PriceRoute, u16),
+        (second, second_shard): (&PriceRoute, u16),
+    ) -> Result<Vec<AccountMeta>, VaultChainError> {
         if main.mint != self.args.main_mint || second.mint != self.args.second_mint {
             return Err(VaultChainError::InvalidInput(
                 "price routes must price the vault's main and second mints",
             ));
         }
-        let mut section = main.accounts(self.addresses.main_price_route, shard);
-        section.extend(second.accounts(self.addresses.second_price_route, shard));
+        let mut section = main.accounts(self.addresses.main_price_route, main_shard);
+        section.extend(second.accounts(self.addresses.second_price_route, second_shard));
         Ok(section)
     }
 

@@ -528,3 +528,281 @@ fn quote_atoms_matches_contract_rounding_and_decimals_table() {
         );
     }
 }
+
+struct Row {
+    name: &'static str,
+    settlement: &'static str,
+    /// Kind, strike, ratio and mark per leg.
+    legs: Vec<(&'static str, u64, i64, f64)>,
+    price: i64,
+    quantity: u64,
+    /// Underlying then quote.
+    decimals: (u8, u8),
+    /// Premium then volume, in bps.
+    fees: (u16, u16),
+}
+
+impl Row {
+    fn legs(&self) -> Value {
+        let legs = self.legs.iter();
+        legs.map(|(kind, strike, ratio, _)| {
+            serde_json::json!({"kind": kind, "strike": strike.to_string(), "ratio": ratio})
+        })
+        .collect()
+    }
+
+    fn expected(&self) -> Result<Value, &'static str> {
+        let wire = serde_json::json!({"settlement": self.settlement, "legs": self.legs()});
+        let terms: Terms = serde_json::from_value(wire).map_err(|_| "terms")?;
+        let rates = FeeRates::new(self.fees.0, self.fees.1).map_err(|_| "fees")?;
+        let price = SignedPrice(self.price);
+        let open = terms.open(price).map_err(|_| "price")?;
+        let scale = Scale {
+            quantity: Quantity::new(self.quantity),
+            underlying_decimals: Decimals::new(self.decimals.0),
+            quote_decimals: Decimals::new(self.decimals.1),
+        };
+        let amounts = || {
+            Ok::<_, TermsError>((
+                terms.collateral(scale)?,
+                terms.maker_collateral(scale)?,
+                premium_atoms(open.price, scale)?,
+                terms.fee(price, scale, rates)?,
+            ))
+        };
+        let (taker, maker, premium, fee) = amounts().map_err(|_| "overflow")?;
+        assert_eq!(premium, fee.gross_premium, "{}", self.name);
+        let bounds = terms.price_bounds();
+        let value = terms.value(|leg| {
+            let mark = self.legs.iter().find(|(kind, strike, ..)| {
+                (*kind == "put") == (leg.kind == LegKind::Put) && *strike == leg.strike.value()
+            });
+            mark.unwrap().3
+        });
+        Ok(serde_json::json!({
+            "price_bounds": {"min": bounds.min.to_string(), "max": bounds.max.to_string()},
+            "value": value,
+            "collateral": {"taker": lock(taker), "maker": lock(maker)},
+            "fee": {
+                "gross": fee.gross_premium.to_string(),
+                "protocol": fee.protocol_fee.to_string(),
+                "net": fee.net_premium.to_string(),
+                "payer": fee.payer_premium.to_string(),
+            },
+        }))
+    }
+}
+
+#[test]
+fn terms_amounts_match_the_shared_vectors() {
+    let row = |name, settlement, legs, price, fees| Row {
+        name,
+        settlement,
+        legs,
+        price,
+        quantity: 1_234_567,
+        decimals: (9, 6),
+        fees,
+    };
+    let spread = || vec![("call", 100 * K, 1, 7.5), ("call", 120 * K, -1, 2.25)];
+    let rows = [
+        row(
+            "buy_call",
+            "physical",
+            vec![("call", 101 * K + 7, 1, 7.5)],
+            5_123_456_789,
+            (110, 5),
+        ),
+        row(
+            "sell_put",
+            "physical",
+            vec![("put", 80 * K + 3, -1, 2.5)],
+            -4_987_654_321,
+            (1_000, 50),
+        ),
+        row(
+            "fee_takes_the_premium",
+            "physical",
+            vec![("call", 100 * K, -1, 0.5)],
+            -1_000_000,
+            (10_000, 10_000),
+        ),
+        row(
+            "spread_fee_above_premium",
+            "cash",
+            spread(),
+            10_000_001,
+            (110, 5),
+        ),
+        row(
+            "sell_spread",
+            "cash",
+            vec![("call", 100 * K, -1, 7.5), ("call", 120 * K, 1, 2.25)],
+            -7_000_000_001,
+            (110, 5),
+        ),
+        row(
+            "ratio_spread",
+            "cash",
+            vec![
+                ("put", 80 * K + 1, -2, 1.25),
+                ("put", 90 * K, 3, 4.5),
+                ("put", 95 * K, -1, 6.0),
+            ],
+            3 * K as i64,
+            (110, 7),
+        ),
+        row(
+            "condor",
+            "cash",
+            vec![
+                ("put", 80 * K, 1, 1.0),
+                ("put", 90 * K, -1, 2.5),
+                ("call", 110 * K, -1, 3.0),
+                ("call", 120 * K, 1, 1.25),
+            ],
+            -3_250_000_001,
+            (110, 5),
+        ),
+        row(
+            "collar",
+            "physical",
+            vec![("put", 80 * K + 9, 1, 2.5), ("call", 120 * K + 11, -1, 3.0)],
+            -(K as i64),
+            (110, 5),
+        ),
+        Row {
+            quantity: 7,
+            decimals: (0, 9),
+            ..row(
+                "quote_finer_than_underlying",
+                "physical",
+                vec![("call", 3 * K + 1, 1, 0.5)],
+                1_234_567_891,
+                (333, 77),
+            )
+        },
+        row(
+            "price_at_the_bound",
+            "cash",
+            spread(),
+            20 * K as i64 - 1,
+            (110, 5),
+        ),
+        row(
+            "price_past_the_bound",
+            "cash",
+            spread(),
+            20 * K as i64,
+            (110, 5),
+        ),
+        row(
+            "zero_physical_price",
+            "physical",
+            vec![("call", 100 * K, 1, 7.5)],
+            0,
+            (110, 5),
+        ),
+        row(
+            "collar_price_at_the_put_strike",
+            "physical",
+            vec![("put", 80 * K, 1, 2.5), ("call", 120 * K, -1, 3.0)],
+            80 * K as i64,
+            (110, 5),
+        ),
+        row(
+            "ratio_5",
+            "cash",
+            vec![("call", 100 * K, 5, 7.5), ("call", 120 * K, -5, 2.25)],
+            K as i64,
+            (110, 5),
+        ),
+        row(
+            "five_legs",
+            "cash",
+            (1..=5)
+                .map(|step| {
+                    (
+                        "put",
+                        step * 10 * K,
+                        if step % 2 == 0 { -1 } else { 1 },
+                        1.0,
+                    )
+                })
+                .collect(),
+            K as i64,
+            (110, 5),
+        ),
+        row(
+            "zero_strike",
+            "physical",
+            vec![("call", 0, 1, 7.5)],
+            K as i64,
+            (110, 5),
+        ),
+        row(
+            "physical_strangle",
+            "physical",
+            vec![("put", 80 * K, 1, 2.5), ("call", 120 * K, 1, 3.0)],
+            K as i64,
+            (110, 5),
+        ),
+        row(
+            "uneven_collar",
+            "physical",
+            vec![("put", 80 * K, 1, 2.5), ("call", 120 * K, -2, 3.0)],
+            K as i64,
+            (110, 5),
+        ),
+        row(
+            "uncovered_ratio_spread",
+            "cash",
+            vec![("call", 100 * K, 2, 7.5), ("call", 120 * K, -1, 2.25)],
+            K as i64,
+            (110, 5),
+        ),
+        row(
+            "fee_rate_above_one",
+            "cash",
+            spread(),
+            K as i64,
+            (110, 10_001),
+        ),
+        Row {
+            decimals: (19, 6),
+            ..row("nineteen_decimals", "cash", spread(), K as i64, (110, 5))
+        },
+        Row {
+            quantity: u64::MAX,
+            decimals: (6, 6),
+            ..row(
+                "amount_past_u64",
+                "physical",
+                vec![("put", 100_000 * K, -1, 7.5)],
+                -(K as i64),
+                (110, 5),
+            )
+        },
+    ];
+    let vectors: Value = rows
+        .iter()
+        .map(|row| {
+            let expected = row
+                .expected()
+                .unwrap_or_else(|error| serde_json::json!({"error": error}));
+            serde_json::json!({
+                "name": row.name,
+                "settlement": row.settlement,
+                "legs": row.legs(),
+                "marks": row.legs.iter().map(|leg| leg.3).collect::<Vec<_>>(),
+                "price": row.price.to_string(),
+                "quantity": row.quantity.to_string(),
+                "underlying_decimals": row.decimals.0,
+                "quote_decimals": row.decimals.1,
+                "fees": {"premium_bps": row.fees.0, "volume_bps": row.fees.1},
+                "expected": expected,
+            })
+        })
+        .collect();
+    crate::vectors_tests::check("terms_vectors.json", &vectors);
+}

@@ -107,3 +107,6 @@ pub use wire::{
 };
 
 pub mod paging;
+
+#[cfg(test)]
+mod vectors_tests;

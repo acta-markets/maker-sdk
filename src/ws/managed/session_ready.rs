@@ -298,10 +298,21 @@ async fn wait_for_reconciliation(
             request_id: replied,
             result: ReplyResult::Error { error, .. },
         }) = &*message
-            && pending
+            && let Some(index) = pending
                 .iter()
-                .any(|request| request.request_id() == Some(*replied))
+                .position(|request| request.request_id() == Some(*replied))
         {
+            if config.endpoint == MakerWsEndpoint::Vault
+                && matches!(
+                    error,
+                    ServerError::Unauthenticated {
+                        action: AuthRequiredAction::ReadMakerData
+                    }
+                )
+            {
+                let _ = pending.remove(index);
+                continue;
+            }
             return Err(request_failed(*replied, error));
         }
         let index = pending

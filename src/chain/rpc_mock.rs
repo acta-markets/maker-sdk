@@ -54,6 +54,12 @@ impl RpcSender for Accounts {
                     .map(read)
                     .collect()
             }
+            RpcRequest::GetTokenSupply => {
+                let mint: Pubkey = params[0].as_str().expect("mint").parse().expect("pubkey");
+                let supply = &self.0[&mint].data[36..44];
+                let amount = u64::from_le_bytes(supply.try_into().unwrap()).to_string();
+                json!({"amount": amount, "decimals": 0, "uiAmount": null, "uiAmountString": amount})
+            }
             RpcRequest::GetProgramAccounts => {
                 let program: Pubkey = params[0]
                     .as_str()
@@ -187,6 +193,7 @@ impl RpcSender for Ledger {
         match request {
             RpcRequest::GetAccountInfo
             | RpcRequest::GetMultipleAccounts
+            | RpcRequest::GetTokenSupply
             | RpcRequest::GetProgramAccounts => self.accounts.send(request, params).await,
             _ => {
                 if request == RpcRequest::SendTransaction {

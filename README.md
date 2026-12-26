@@ -4,14 +4,32 @@ Rust SDK for Acta's Solana options RFQ venue. Makers use it to receive RFQs and
 send signed quotes. Vault operators use it to quote for a vault, check served
 transactions before signing, and run capital operations.
 
+There are three SDKs. All speak venue protocol `1.0.0` and are tested against the same vectors:
+
+| Language | Needs | Install |
+|---|---|---|
+| Rust, this page | Rust 1.89 or later | `cargo add acta-maker-sdk --features ws-client` |
+| [Python](https://github.com/acta-markets/maker-sdk/tree/main/python) | Python 3.11 or later | `pip install acta-maker-sdk` |
+| [Go](https://github.com/acta-markets/maker-sdk/tree/main/go) | Go 1.26 or later | `go get github.com/acta-markets/maker-sdk/go` |
+
+Python and Go cover maker quoting, maker deposits and withdrawals, and vault operation: quotes,
+trades, swaps, deposits and withdrawals. Only this crate has:
+
+- Reads of positions, markets and balances from chain, and decoders for program events.
+- Position settlement (`settle_position_sequence`).
+- The owner's side of a vault: create, configure, close (`VaultManager`), and liquidation.
+- Buying from a vault with a wallet.
+- PT routing for curators (`chain::vault::curator`).
+- `QuoteOutcomeTracker` and `VaultFleet`.
+
 ## Install
 
 ```toml
 [dependencies]
-acta-maker-sdk = { version = "0.18.1", features = ["ws-client"] }
+acta-maker-sdk = { version = "0.18", features = ["ws-client"] }
 ```
 
-Rust 1.89 or later. The default feature set is empty.
+The default feature set is empty.
 
 | Feature | Enables |
 |---|---|
@@ -22,8 +40,6 @@ Rust 1.89 or later. The default feature set is empty.
 | `vault` | `chain::vault` (`VaultManager`, served-transaction verification, curator routing), `VaultOperatorClient` and checked vault transaction signing; includes `ws-client` and `chain` |
 | `decimal` | `rust_decimal` conversions for `Price`, `Strike` and `Quantity` |
 | `test-helpers` | `ManagedWsHandle::test_handle` and message injection |
-
-Speaks WS protocol `1.0.0` (`WS_PROTOCOL_VERSION`).
 
 ## Before you connect
 
@@ -191,13 +207,14 @@ in-the-money funded position to the owner's ATA; no SDK call is needed.
 | `loopback_latency` | `ws-client` | Measure local managed-client latency |
 | `vault_operator` | `vault`, `http`, `chain-rpc` | Vault session quoting both sides, running the capital cycle, with checked swap signing |
 | `vault_capital` | `chain-rpc`, `vault` | The capital cycle alone (`with_capital_cycle`) |
+| `vault_standing_order_quote` | `vault`, `http` | Quote standing-order auctions for a vault until `handout_end` |
 | `curator_pt` | `chain-rpc`, `vault`, `http` | Plan a PT route and simulate it; never sends |
 
 Maker examples read `ACTA_KEYPAIR_PATH`, `ACTA_MAKER_OWNER` and `ACTA_WS_URL`.
 `taker_buy_quote` also reads `ACTA_OWNER_KEYPAIR_PATH`, `ACTA_CUSTODY_MINT`,
 `ACTA_CUSTODY_TOKEN_PROGRAM`, `ACTA_CUSTODY_TARGET` (atoms) and `ACTA_RPC_URL`.
-`vault_operator` and `vault_capital` also read `ACTA_VAULT_PDA` and `ACTA_RPC_URL` (devnet by
-default).
+`vault_operator`, `vault_capital` and `vault_standing_order_quote` also read `ACTA_VAULT_PDA`. The
+first two read `ACTA_RPC_URL` too (devnet by default).
 `curator_pt` reads `RPC_URL`, `JUPITER_API_KEY`, `CURATOR_KEYPAIR`, `VAULT` and
 `AMOUNT_ATOMS`, and takes `buy`, `sell` or `redeem` as its argument.
 
@@ -233,7 +250,7 @@ paid. The server compares quotes on that number alone; lower is better for the t
   deposits SOL. A short custody turns into `RfqSkipped` with
   `maker_insufficient_balance`, and no spendable quote balance for an RFQ where you pay the
   premium with `maker_balance_empty { mint }`, so top up on the skip or after every fill
-  ([`examples/taker_buy_quote.rs`](examples/taker_buy_quote.rs)).
+  ([`examples/taker_buy_quote.rs`](https://github.com/acta-markets/maker-sdk/blob/main/examples/taker_buy_quote.rs)).
 - **Settlement.** A bought physical option is exercised by the holder's deposit before
   expiry; an unfunded one settles as `not_exercised`. Cash packages settle in cash with no
   deposit; the keeper settles collars. Positions show your legs, the premium you paid
@@ -262,11 +279,16 @@ paid. The server compares quotes on that number alone; lower is better for the t
 - **Units.** `Price` and `Strike` use the 1e9 `PRICE_SCALE` per underlying token.
   `Quantity` is underlying atoms. Signed quote expiry is whole Unix seconds;
   `*_unix_ms` fields are milliseconds.
-- **Vaults.** A vault sees RFQs on its `vaults` channel: it bids and holds, and with
-  `SIGN_WRITER_QUOTES` it writes from its collateral leg. The buyer's wallet signs that
-  open (`VaultOpenIntent::Buy`); the vault signs only the quote. With `BUY_FROM_MAKERS` a
-  vault requests packages as taker (`VaultTrade`, `trade_rfq`) and pays from its quote
+- **Vault operator.** The operator is the vault's primary delegate or its governance key. Only the
+  primary delegate quotes. A governance key that is not the delegate becomes `Ready` too, without the
+  open RFQs and the vault's quotes. Recovery and closing swaps need the governance key.
+- **Vault trades.** A vault sees RFQs on its `vaults` channel. It bids and holds, or writes from its
+  collateral leg. The buyer's wallet signs that open (`VaultOpenIntent::Buy`); the vault signs only
+  the quote. As a taker, a vault requests packages (`VaultTrade`, `trade_rfq`) and pays from its quote
   leg. Vault routes open single options, cash packages and collars.
+- **Vault capital.** `CapitalCycle` prices equity as soon as the vault can. It does not swap: what the
+  vault holds in its second mint stays there, and the program refuses the swap back once equity is
+  priced. It reads Pyth shards 0 and 1; use `with_price_shards` for others.
 
 ## Wire evolution
 
@@ -295,8 +317,9 @@ The protocol stays `1.0.0` while the server only adds to it.
 | Recover positions from chain | `ChainClient::maker_open_positions`, `maker_snapshot` |
 | Fund and confirm | `PositionSnapshot::fund_instructions`, `confirm_signatures` |
 | Settle a position yourself | `chain::settle_position_sequence`, `ChainClient::settle_position_sequence` |
-| Vault owner actions | `chain::vault::VaultManager` (`set_delegate`: the delegate and its rights), `ChainClient::vault_manager` |
+| Vault owner actions | `chain::vault::VaultManager` (`set_delegate` names the delegate), `ChainClient::vault_manager` |
 | Vault operator session | `VaultOperatorClient`, `verify_and_sign_sponsored_tx`, `verify_and_sign_swap` |
+| Exercise a physical option a vault holds | `VaultManager::fund_holder_position` (before expiry) |
 | Buy from a vault (wallet side) | `VaultManager::open_position_for_wallet_holder`, `verify_vault_open` with `VaultOpenIntent::Buy` |
 | Decode position events | `chain::events::decode_position_event` (event version 2) |
 | Vault capital cycle | `VaultOperatorConfig::with_capital_cycle(CapitalCycle::new(chain, windows))`; parts: `chain::vault::next_action`, `ChainClient::pending_capital_requests` |
@@ -331,7 +354,7 @@ use `request_page` and keep the returned cursor as an opaque value.
 - [HTTP API](https://beta.acta.markets/docs/reference/http-api)
 - [Vault API, SDKs and swaps](https://beta.acta.markets/docs/protocol/vault-integration)
 - [API reference on docs.rs](https://docs.rs/acta-maker-sdk)
-- [CHANGELOG](CHANGELOG.md): what changed between versions
+- [CHANGELOG](https://github.com/acta-markets/maker-sdk/blob/main/CHANGELOG.md): what changed between versions
 
 ## License
 

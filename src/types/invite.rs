@@ -77,6 +77,14 @@ impl TryFrom<&str> for ReferralCode {
     }
 }
 
+impl std::str::FromStr for ReferralCode {
+    type Err = ReferralCodeFormatError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::parse(value)
+    }
+}
+
 impl Serialize for ReferralCode {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.0)

@@ -1,5 +1,28 @@
 # Changelog
 
+Versions such as `0.18.2` are the Rust crate. The Python and Go SDKs have their own versions.
+
+## Python 0.1.0 and Go 0.1.0 - 2026-12-26
+
+First release of the SDKs in `python/` (Python 3.11 or later) and `go/` (Go 1.26 or later). Both speak venue protocol `1.0.0` and have:
+
+- Sessions for a maker, for a maker's positions and limits, and for a vault operator. They log in, read the current state and reconnect.
+- Checks of an RFQ, signed quotes, and the collateral, fee and price limits of a package.
+- Types for the venue's messages and requests, and a client for its HTTP data.
+- Instructions to deposit, withdraw, change the quote-signing key and exercise a physical option, and a function to send them.
+- For a vault: checks of the trades and swaps that the venue builds before the operator signs them, and the processing of deposits and withdrawals.
+
+The README of each SDK lists what only the Rust SDK has.
+
+## 0.18.2 - 2026-12-26
+
+- `CapitalCycle` prices equity from Pyth shards 0 and 1. Each mint uses the first shard with recent prices. Before, it read only shard 0, so it could not price a vault whose feeds are updated on shard 1, as most are on devnet. `CapitalCycle::with_price_shards` sets other shards.
+- `VaultOperatorClient` becomes `Ready` for a governance key that is not the vault's delegate. The server refuses the maker reads to such a key. Before, the session reconnected forever.
+- `verify_vault_swap` accepts the second half of a staged recovery swap. Before, it looked for price accounts that this half does not carry, and refused it.
+- `ReferralCode` implements `FromStr`.
+- The documentation of `VaultSwapIntent::min_staged_output` says that one number covers every staging mint. Pass the route of one staging mint per call when their units differ in value.
+- The repository is now `https://github.com/acta-markets/maker-sdk`. It also has the Python and Go SDKs.
+
 ## 0.18.1 - 2026-12-22
 
 - `build_settle_position_ix` and `settle_position_sequence` settle a position a standing order wrote (position flag bit 3); before, they returned `InvalidAccountData`.

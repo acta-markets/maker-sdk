@@ -1,19 +1,21 @@
 //! The vault's capital cycle beside the operator session: deposit windows, equity, withdrawals,
 //! deposits, finalization and the closing fallback, one chain step per pass.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use solana_instruction::Instruction;
+use solana_account::Account;
+use solana_instruction::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
 use solana_signature::Signature;
 use solana_signer::{Signer, SignerError};
 
 use super::VaultProjectionReceiver;
 use crate::chain::vault::{
-    CapitalAction, CapitalStep, PriceRoute, VAULT_CAPITAL_BATCH_USERS, VaultAccount,
+    CapitalAction, CapitalStep, PriceBrick, PriceRoute, VAULT_CAPITAL_BATCH_USERS, VaultAccount,
     VaultChainError, VaultManager, VaultSafety, WindowPolicy, WindowTracker, next_action,
-    plan_withdrawals, vault_capital_batch_compute_units,
+    plan_withdrawals, pyth_price_feed_account, vault_capital_batch_compute_units,
 };
 use crate::chain::{ChainClient, ChainError, SendOptions};
 use crate::orders::SignerLike;
@@ -29,6 +31,7 @@ const IDLE_PASS: Duration = Duration::from_secs(10);
 pub struct CapitalCycle {
     chain: Arc<ChainClient>,
     policy: WindowPolicy,
+    price_shards: Vec<u16>,
 }
 
 impl CapitalCycle {
@@ -37,7 +40,17 @@ impl CapitalCycle {
         Self {
             chain: Arc::new(chain),
             policy,
+            price_shards: vec![0, 1],
         }
+    }
+
+    /// The Pyth push-oracle shards to price equity from, in order of preference; the default is
+    /// `[0, 1]`. Each mint is priced on the first shard whose feeds exist and are recent enough
+    /// for its price route, or on the last shard if none is.
+    #[must_use]
+    pub fn with_price_shards(mut self, shards: impl Into<Vec<u16>>) -> Self {
+        self.price_shards = shards.into();
+        self
     }
 
     pub(super) fn spawn(
@@ -46,7 +59,7 @@ impl CapitalCycle {
         operator: Arc<dyn SignerLike + Send + Sync>,
         mut projections: VaultProjectionReceiver,
     ) {
-        let crank = Crank::new(self.chain, self.policy, vault, operator);
+        let crank = Crank::new(self, vault, operator);
         tokio::spawn(async move {
             let mut window = WindowTracker::default();
             loop {
@@ -80,20 +93,21 @@ pub enum CapitalCycleError {
 pub(super) struct Crank {
     chain: Arc<ChainClient>,
     policy: WindowPolicy,
+    price_shards: Vec<u16>,
     vault: Pubkey,
     key: OperatorKey,
 }
 
 impl Crank {
     pub(super) fn new(
-        chain: Arc<ChainClient>,
-        policy: WindowPolicy,
+        cycle: CapitalCycle,
         vault: Pubkey,
         operator: Arc<dyn SignerLike + Send + Sync>,
     ) -> Self {
         Self {
-            chain,
-            policy,
+            chain: cycle.chain,
+            policy: cycle.policy,
+            price_shards: cycle.price_shards,
             vault,
             key: OperatorKey(operator),
         }
@@ -126,7 +140,7 @@ impl Crank {
                     .await?;
             }
             CapitalAction::Step(CapitalStep::ComputeEquity) => {
-                let prices = self.prices(&manager).await?;
+                let prices = self.prices(&manager, now).await?;
                 self.send(manager.process_equity(&prices), None).await?;
             }
             CapitalAction::Step(CapitalStep::ProcessDeposits) => {
@@ -174,18 +188,18 @@ impl Crank {
                 self.send(manager.finalize_cycle(), None).await?;
             }
             CapitalAction::FinalizeShutdown => {
-                let prices = self.prices(&manager).await?;
+                let prices = self.prices(&manager, now).await?;
                 self.send(manager.finalize_shutdown(&prices), None).await?;
             }
         }
         Ok(Some(action))
     }
 
-    /// Both legs' price routes, Pyth bricks on push-oracle shard 0.
     async fn prices(
         &self,
         manager: &VaultManager,
-    ) -> Result<Vec<solana_instruction::AccountMeta>, CapitalCycleError> {
+        now: u64,
+    ) -> Result<Vec<AccountMeta>, CapitalCycleError> {
         let program = self.chain.program_id();
         let route = async |address| -> Result<PriceRoute, CapitalCycleError> {
             Ok(PriceRoute::from_account(
@@ -195,7 +209,25 @@ impl Crank {
         };
         let main = route(manager.addresses.main_price_route).await?;
         let second = route(manager.addresses.second_price_route).await?;
-        Ok(manager.price_section(&main, &second, 0)?)
+        let feeds: Vec<Pubkey> = [&main, &second]
+            .into_iter()
+            .flat_map(|route| self.price_shards.iter().map(move |shard| (route, *shard)))
+            .flat_map(|(route, shard)| pyth_feeds(route, shard))
+            .map(|(feed, _)| feed)
+            .collect();
+        let found = self.chain.fetch_accounts(&feeds).await?;
+        let published = feeds
+            .into_iter()
+            .zip(found)
+            .filter_map(|(feed, account)| Some((feed, publish_time(&account?)?)))
+            .collect();
+        Ok(price_section(
+            manager,
+            [&main, &second],
+            &self.price_shards,
+            &published,
+            now,
+        )?)
     }
 
     async fn send(
@@ -213,6 +245,46 @@ impl Crank {
             )
             .await?)
     }
+}
+
+/// The Pyth feeds of `route` on `shard`, each with the oldest age the route accepts.
+fn pyth_feeds(route: &PriceRoute, shard: u16) -> impl Iterator<Item = (Pubkey, u64)> {
+    route.bricks.iter().filter_map(move |brick| match brick {
+        PriceBrick::Pyth(pyth) => Some((
+            pyth_price_feed_account(&pyth.feed_id, shard),
+            u64::from(pyth.max_age_secs),
+        )),
+        _ => None,
+    })
+}
+
+/// `publish_time` of a Pyth `PriceUpdateV2`.
+fn publish_time(feed: &Account) -> Option<u64> {
+    let bytes = feed.data.get(93..101)?.try_into().ok()?;
+    u64::try_from(i64::from_le_bytes(bytes)).ok()
+}
+
+fn price_section(
+    manager: &VaultManager,
+    routes: [&PriceRoute; 2],
+    shards: &[u16],
+    published: &BTreeMap<Pubkey, u64>,
+    now: u64,
+) -> Result<Vec<AccountMeta>, VaultChainError> {
+    let last = shards.last().ok_or(VaultChainError::InvalidInput(
+        "price shards must not be empty",
+    ))?;
+    let [main, second] = routes.map(|route| {
+        let is_fresh = |shard: &&u16| {
+            pyth_feeds(route, **shard).all(|(feed, max_age)| {
+                published
+                    .get(&feed)
+                    .is_some_and(|at| now.saturating_sub(*at) <= max_age)
+            })
+        };
+        (route, *shards.iter().find(is_fresh).unwrap_or(last))
+    });
+    manager.price_section_on(main, second)
 }
 
 struct OperatorKey(Arc<dyn SignerLike + Send + Sync>);
